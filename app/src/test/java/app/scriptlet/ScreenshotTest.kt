@@ -1,39 +1,35 @@
 package app.scriptlet
 
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import app.scriptlet.data.ScriptStore
+import app.scriptlet.engine.SampleScripts
 import app.scriptlet.engine.ScriptEngine
+import app.scriptlet.ui.FeedPreviews
+import app.scriptlet.ui.FeedScreen
+import app.scriptlet.ui.LocalCanvasDispatcher
 import app.scriptlet.ui.OnboardingScreen
 import app.scriptlet.ui.ScriptletTheme
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
-/**
- * JVM screenshot tests (pre-delivery UI verification — this project is
- * built on a VM with no emulator, so screens are verified on the JVM
- * before delivery; see AGENTS.md "Pre-delivery UI verification standard").
- *
- * Coverage, per the standard:
- *  1. First screen after launch: the script list, seeded by a real
- *     [ScriptStore] (first launch seeds exactly the two templates).
- *  2. Onboarding entry: page 1, the hook.
- *  3. A screen rebuilt in the latest release: the editor (v0.20.0 noise
- *     audit touched list / editor / help / widget-config).
- *
- * No script is ever executed here: QuickJS is native and the editor only
- * runs the engine on demand (button press), which a snapshot never does.
- * The engine instance below is constructed but never asked to run.
- *
- * How to run (this VM cannot use Gradle's test worker — its loopback
- * channel is intercepted and the worker dies before discovery):
- *   .local/run-screenshot-tests.sh record   # regenerate goldens
- *   .local/run-screenshot-tests.sh verify   # check against goldens
- * Full procedure and the classpath recipe: docs/UI_VERIFICATION.md.
- */
+/** Snapshots use bundled samples and do not run JavaScript or request network data. */
 class ScreenshotTest {
 
     companion object {
@@ -74,8 +70,19 @@ class ScreenshotTest {
     @get:Rule
     val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
 
-    /** A store seeded exactly as on first launch (the two templates). */
-    private fun seededStore(): ScriptStore = ScriptStore(paparazzi.context)
+    @get:Rule
+    val storage = TemporaryFolder()
+
+    private fun seededStore(): ScriptStore {
+        val files = storage.newFolder()
+        val context = object : ContextWrapper(paparazzi.context) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir(): File = files
+        }
+        // Use the normal seed path with fresh storage and stable tile colors.
+        var nextId = 0L
+        return ScriptStore(context) { UUID(0, ++nextId).toString() }
+    }
 
     @Test
     fun listScreen_seededTemplates() {
@@ -83,12 +90,23 @@ class ScreenshotTest {
         paparazzi.snapshot {
             ScriptletTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    ListScreen(
-                        store = store,
-                        onOpen = {},
-                        onNew = { _, _, _ -> },
-                        onHelp = {},
-                    )
+                    val context = LocalContext.current
+                    // Layoutlib has no launcher widget host. Model that empty
+                    // state without making a request to an unsupported service.
+                    val withoutWidgetHost = remember(context) {
+                        object : ContextWrapper(context) {
+                            override fun getSystemService(name: String): Any? =
+                                if (name == APPWIDGET_SERVICE) null else super.getSystemService(name)
+                        }
+                    }
+                    CompositionLocalProvider(LocalContext provides withoutWidgetHost) {
+                        ListScreen(
+                            store = store,
+                            onOpen = {},
+                            onNew = { _, _, _ -> },
+                            onHelp = {},
+                        )
+                    }
                 }
             }
         }
@@ -113,14 +131,19 @@ class ScreenshotTest {
     @Test
     fun feedScreen_presetCards() {
         val store = seededStore()
+        val previews = runBlocking { FeedPreviews.load(paparazzi.context) }
+        assertEquals(SampleScripts.keys.toSet(), previews.keys)
         paparazzi.snapshot {
             ScriptletTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    app.scriptlet.ui.FeedScreen(
-                        store = store,
-                        listState = androidx.compose.foundation.lazy.LazyListState(),
-                        onOpenScript = {},
-                    )
+                    CompositionLocalProvider(LocalCanvasDispatcher provides Dispatchers.Unconfined) {
+                        FeedScreen(
+                            store = store,
+                            listState = remember { LazyListState() },
+                            onOpenScript = {},
+                            initialPreviews = previews,
+                        )
+                    }
                 }
             }
         }
@@ -129,15 +152,15 @@ class ScreenshotTest {
     @Test
     fun editorScreen_weatherTemplateLoaded() {
         val store = seededStore()
-        val weather = store.scripts.value.firstOrNull { it.name.contains("天気") }
-            ?: store.scripts.value.first()
+        val weatherCode = SampleScripts.all[SampleScripts.keys.indexOf("showcase-weather")].second
+        val weather = store.scripts.value.single { it.code == weatherCode }
         paparazzi.snapshot {
             ScriptletTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     EditorScreen(
                         store = store,
                         engine = ScriptEngine(store),
-                        draft = androidx.compose.runtime.remember { EditorDraft(weather) },
+                        draft = remember { EditorDraft(weather) },
                         onBack = {},
                     )
                 }

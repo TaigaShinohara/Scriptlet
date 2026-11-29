@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,8 +31,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.scriptlet.engine.ImageResolver
 import app.scriptlet.engine.WidgetNode
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+// A preview can render Canvas on a controlled dispatcher when taking a snapshot.
+internal val LocalCanvasDispatcher = compositionLocalOf<CoroutineDispatcher> { Dispatchers.IO }
 
 fun parseColor(hex: String?): Color {
     if (hex.isNullOrBlank()) return Color.Unspecified
@@ -96,9 +101,10 @@ private fun RenderNode(node: WidgetNode, modifier: Modifier, parentHorizontal: B
             )
         }
         "canvas" -> {
+            val dispatcher = LocalCanvasDispatcher.current
             var bmp by remember(node.opsJson, node.width, node.height) { mutableStateOf<Bitmap?>(null) }
             androidx.compose.runtime.LaunchedEffect(node.opsJson, node.width, node.height) {
-                bmp = withContext(Dispatchers.IO) {
+                bmp = withContext(dispatcher) {
                     app.scriptlet.engine.CanvasRenderer.render(node.opsJson, node.width, node.height)
                 }
             }
