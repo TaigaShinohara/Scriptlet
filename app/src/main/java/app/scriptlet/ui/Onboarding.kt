@@ -64,6 +64,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.scriptlet.data.ONBOARDING_TRIAL_SCRIPT_ID
 import app.scriptlet.engine.RunResult
 import app.scriptlet.engine.SampleScripts
 import app.scriptlet.engine.ScriptEngine
@@ -412,7 +413,7 @@ fun OnboardingScreen(
                     9 -> PageShell(
                         stepLabel = "ステップ 3 / 3",
                         headline = "ホーム画面に置く",
-                        sub = "「ホーム画面に追加」→ 最後に「この内容で決定」を押せば完成です。",
+                        sub = "「ホーム画面に追加」を押して、ホームアプリの確認画面で追加します。",
                         reducedMotion = reducedMotion, active = active,
                         hero = { PlaceMock() },
                     )
@@ -717,7 +718,7 @@ private fun TrialPage(
                                         // Detached: awaiting a child of this
                                         // scope would trap the timeout itself
                                         // if the run stalls in native code.
-                                        engine.runDetached("onboarding-trial", code).await()
+                                        engine.runDetached(ONBOARDING_TRIAL_SCRIPT_ID, code).await()
                                     } ?: RunResult.Error(
                                         "実行が20秒以内に終わりませんでした。もう一度試してください。",
                                         null, emptyList(),

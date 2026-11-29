@@ -37,8 +37,7 @@ object ImageResolver {
                 // Stream-capped read: an oversized image fails instead of
                 // exhausting memory before the size check runs.
                 val bytes = conn.inputStream.use { it.readCapped(MAX_BYTES) }
-                if (bytes.size > MAX_BYTES) null
-                else scaleDown(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+                scaleDown(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
             }
         } finally {
             conn.disconnect()

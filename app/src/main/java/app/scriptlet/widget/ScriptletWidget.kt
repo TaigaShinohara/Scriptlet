@@ -2,6 +2,9 @@ package app.scriptlet.widget
 
 import android.content.ComponentName
 import android.content.Context
+import android.appwidget.AppWidgetManager
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
@@ -25,8 +28,14 @@ import androidx.glance.action.clickable
 import app.scriptlet.data.ScriptItem
 import app.scriptlet.engine.RunResult
 import app.scriptlet.engine.ScriptEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -39,9 +48,7 @@ class RefreshAction : ActionCallback {
         parameters: ActionParameters,
     ) {
         val appWidgetId = (glanceId as? AppWidgetId)?.appWidgetId ?: return
-        // The instance that owns this widget id depends on which size kind it
-        // is; updating through the wrong class silently does nothing.
-        WidgetKinds.widgetFor(context, appWidgetId).update(context, glanceId)
+        WidgetKinds.requestRefresh(context, appWidgetId)
     }
 }
 
@@ -63,6 +70,26 @@ class ConfigureAction : ActionCallback {
 
 /** The three widget size kinds and their receivers, in picker order. */
 object WidgetKinds {
+    // Glance keeps an active session after publishing RemoteViews. Keep
+    // its invalidation signal separate from the request to start a session.
+    internal val refreshVersions = MutableStateFlow<Map<Int, Long>>(emptyMap())
+
+    internal fun invalidate(appWidgetIds: IntArray) {
+        refreshVersions.update { versions ->
+            versions + appWidgetIds.associateWith { (versions[it] ?: 0L) + 1L }
+        }
+    }
+
+    internal fun forget(appWidgetIds: IntArray) {
+        refreshVersions.update { it - appWidgetIds.toSet() }
+    }
+
+    @android.annotation.SuppressLint("RestrictedApi")
+    suspend fun requestRefresh(context: Context, appWidgetId: Int) {
+        invalidate(intArrayOf(appWidgetId))
+        widgetFor(context, appWidgetId).update(context, AppWidgetId(appWidgetId))
+    }
+
     val receiverClasses: List<Class<out BaseScriptletWidgetReceiver>> = listOf(
         ScriptletWidgetSmallReceiver::class.java,
         ScriptletWidgetReceiver::class.java,
@@ -110,37 +137,35 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
     // being rendered (Glance's own samples do exactly this) — hence the
     // targeted suppression rather than a workaround.
     @android.annotation.SuppressLint("RestrictedApi")
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
+    override suspend fun provideGlance(context: Context, id: GlanceId): Unit = coroutineScope {
         val appWidgetId = (id as? AppWidgetId)?.appWidgetId
-        // NOTHING may escape provideGlance. The launcher also runs this code
-        // to render the picker's live preview, and any throwable — including
-        // Errors, not just Exceptions — makes the launcher report
-        // 「ウィジェットを追加できませんでした」 and refuse the widget.
-        // So the whole preparation phase is guarded, and a failure degrades
-        // to a plain tappable placeholder instead of a dead widget.
-        val prepared: PreparedWidget? = try {
-            prepare(context, appWidgetId)
-        } catch (t: Throwable) {
-            null
-        }
-        if (prepared == null) {
-            provideContent {
-                Box(
-                    modifier = GlanceModifier.fillMaxSize().clickable(
-                        actionStartActivity(
-                            ComponentName(context, app.scriptlet.MainActivity::class.java),
-                        ),
-                    ),
-                ) {
-                    Text("Scriptlet")
+        val versionAtStart = appWidgetId?.let { WidgetKinds.refreshVersions.value[it] }
+        val render = MutableStateFlow(prepareSafely(context, appWidgetId))
+
+        if (appWidgetId != null) {
+            launch {
+                WidgetKinds.refreshVersions.map { it[appWidgetId] }.distinctUntilChanged().collect { version ->
+                    if (version != null && version != versionAtStart) {
+                        render.value = prepareSafely(context, appWidgetId)
+                    }
                 }
             }
-            return
         }
-        val script = prepared.script
-        val result = prepared.result
-        val options = prepared.options
+
         provideContent {
+            val current by render.collectAsState()
+            val prepared = current
+            if (prepared == null) {
+                Box(
+                    modifier = GlanceModifier.fillMaxSize().clickable(
+                        actionStartActivity(ComponentName(context, app.scriptlet.MainActivity::class.java)),
+                    ),
+                ) { Text("Scriptlet") }
+                return@provideContent
+            }
+            val script = prepared.script
+            val result = prepared.result
+            val options = prepared.options
             var frame: GlanceModifier = GlanceModifier.fillMaxSize()
             val bgColor = options.bgHex?.let {
                 try {
@@ -212,6 +237,15 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
         }
     }
 
+    private suspend fun prepareSafely(context: Context, appWidgetId: Int?): PreparedWidget? = try {
+        prepare(context, appWidgetId)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Throwable) {
+        // A failed preparation still leaves a tappable widget in the launcher.
+        null
+    }
+
     private suspend fun prepare(context: Context, appWidgetId: Int?): PreparedWidget {
         val store = app.scriptlet.data.StoreProvider.get(context)
         val config = WidgetConfigStore(context)
@@ -225,19 +259,20 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
         val script = mappedId?.let { mid -> scripts.firstOrNull { it.id == mid } }
 
         val result: RunResult? = if (script != null) {
-            // Run on the engine's own scope with a hard budget: a slow fetch
-            // must never hold the Glance session open until the launcher
-            // gives up on the widget (that, too, surfaces as
-            // 「追加できませんでした」). The detached run keeps going in the
-            // background; its result is simply not used for this render.
+            // The widget has its own budget. Close this engine even when a
+            // timed-out detached run is still waiting on network or native code.
             try {
-                withTimeoutOrNull(WIDGET_RUN_BUDGET_MS) {
-                    ScriptEngine(store).runDetached(script.id, script.code).await()
+                ScriptEngine(store).use { engine ->
+                    withTimeoutOrNull(WIDGET_RUN_BUDGET_MS) {
+                        engine.runDetached(script.id, script.code).await()
+                    }
                 } ?: RunResult.Error(
                     "読み込みが制限時間を超えました。タップで再実行できます",
                     null,
                     emptyList(),
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (t: Throwable) {
                 RunResult.Error("実行に失敗: ${t.message}", null, emptyList())
             }
@@ -248,6 +283,8 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
         val images = if (result is RunResult.Success) {
             try {
                 app.scriptlet.engine.ImageResolver.resolveAll(result.tree)
+            } catch (e: CancellationException) {
+                throw e
             } catch (t: Throwable) {
                 emptyMap()
             }
@@ -279,8 +316,14 @@ class ScriptletWidgetLarge : BaseScriptletWidget() {
 }
 
 abstract class BaseScriptletWidgetReceiver : GlanceAppWidgetReceiver() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        WidgetKinds.invalidate(appWidgetIds)
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+    }
+
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
+        WidgetKinds.forget(appWidgetIds)
         val config = WidgetConfigStore(context)
         appWidgetIds.forEach { config.remove(it) }
     }
@@ -318,8 +361,7 @@ class PinWidgetReceiver : android.content.BroadcastReceiver() {
         val appContext = context.applicationContext
         CoroutineScope(Dispatchers.Default).launch {
             try {
-                WidgetKinds.widgetFor(appContext, appWidgetId)
-                    .update(appContext, AppWidgetId(appWidgetId))
+                WidgetKinds.requestRefresh(appContext, appWidgetId)
             } finally {
                 pending.finish()
             }

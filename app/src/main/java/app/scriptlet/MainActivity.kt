@@ -91,9 +91,12 @@ import app.scriptlet.ui.Tokens
 import app.scriptlet.ui.WidgetPreview
 import android.content.Intent
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.scriptlet.widget.ScriptletWidgetReceiver
 import app.scriptlet.widget.WidgetConfigActivity
@@ -104,7 +107,9 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val store by lazy { app.scriptlet.data.StoreProvider.get(this) }
-    private val engine by lazy { ScriptEngine(store) }
+    private val engineInstance = lazy { ScriptEngine(store) }
+    private val engine by engineInstance
+    private val session by lazy { ViewModelProvider(this)[ScriptletSession::class.java] }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -115,10 +120,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             app.scriptlet.ui.ScriptletTheme {
                 androidx.compose.material3.Surface(modifier = Modifier.fillMaxSize()) {
-                    ScriptletApp(store, engine)
+                    ScriptletApp(store, engine, session)
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (engineInstance.isInitialized()) engine.close()
+        super.onDestroy()
     }
 }
 
@@ -225,16 +235,39 @@ fun refreshWidgetsAsync(context: Context) {
             val ids = manager.getAppWidgetIds(ComponentName(appContext, receiver))
             ids.forEach { id ->
                 runCatching {
-                    app.scriptlet.widget.WidgetKinds.widgetFor(appContext, id)
-                        .update(appContext, androidx.glance.appwidget.AppWidgetId(id))
+                    WidgetKinds.requestRefresh(appContext, id)
                 }
             }
         }
     }
 }
 
+internal class ScriptletSession : ViewModel() {
+    var editor by mutableStateOf<EditorDraft?>(null)
+    var showMySet by mutableStateOf(false)
+    var showHelp by mutableStateOf(false)
+    var replayOnboarding by mutableStateOf(false)
+}
+
+// Keep the draft in the screen value, so the outgoing animation can finish
+// after the active draft is cleared. The ViewModel keeps large scripts out of Bundles.
+private sealed interface AppScreen {
+    enum class Page : AppScreen { Onboarding, Help, MySet, Feed }
+    data class Edit(val draft: EditorDraft) : AppScreen
+}
+
+internal class EditorDraft(id: String?, name: String, code: String, val desc: String) {
+    constructor(item: ScriptItem) : this(item.id, item.name, item.code, item.desc)
+
+    var currentId by mutableStateOf(id)
+    var name by mutableStateOf(name)
+    var code by mutableStateOf(code)
+    var savedName by mutableStateOf(name)
+    var savedCode by mutableStateOf(code)
+}
+
 @Composable
-private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine) {
+private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine, session: ScriptletSession) {
     val appContext = LocalContext.current
     val prefs = remember {
         appContext.getSharedPreferences("scriptlet_prefs", Context.MODE_PRIVATE)
@@ -242,19 +275,10 @@ private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine) {
     // First launch (per onboarding version): show the onboarding before the
     // list. Completing or skipping records the version and never shows again.
     var onboardingDone by remember { mutableStateOf(prefs.getInt("onboarding_version", 0) >= 3) }
-    var editingId by remember { mutableStateOf<String?>(null) }
-    var createSeed by remember { mutableStateOf<Triple<String, String, String>?>(null) }
-    var showHelp by remember { mutableStateOf(false) }
-    // The feed is the home. My set (the script list) opens over it from
-    // the feed's floating button (user direction, 2026-11-25: no bottom
-    // tab bar). The feed's scroll state lives here so going to my set
-    // and back keeps the scroll position. (Feed cards show a dummy
-    // preview since v0.29.1, so there is no preview cache anymore.)
-    var showMySet by remember { mutableStateOf(false) }
     val feedListState = androidx.compose.foundation.lazy.rememberLazyListState()
-    // Manual replay from the help screen: same onboarding, but leaving it
-    // returns to the list and the recorded version is left untouched.
-    var replayOnboarding by remember { mutableStateOf(false) }
+    fun openScript(id: String) {
+        session.editor = store.scripts.value.firstOrNull { it.id == id }?.let(::EditorDraft)
+    }
 
     // Screen transitions (v0.28.0): the M3 fade-through pattern — the
     // outgoing screen fades out, the incoming one fades in while scaling
@@ -271,16 +295,16 @@ private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine) {
             false
         }
     }
-    val screenKey = when {
-        !onboardingDone || replayOnboarding -> "onboarding"
-        showHelp -> "help"
-        createSeed != null -> "editor-new"
-        editingId != null -> "editor-" + editingId
-        showMySet -> "myset"
-        else -> "feed"
+    val draft = session.editor
+    val screen = when {
+        !onboardingDone || session.replayOnboarding -> AppScreen.Page.Onboarding
+        session.showHelp -> AppScreen.Page.Help
+        draft != null -> AppScreen.Edit(draft)
+        session.showMySet -> AppScreen.Page.MySet
+        else -> AppScreen.Page.Feed
     }
     AnimatedContent(
-        targetState = screenKey,
+        targetState = screen,
         transitionSpec = {
             if (reducedMotion) {
                 EnterTransition.None togetherWith ExitTransition.None
@@ -294,69 +318,67 @@ private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine) {
             }
         },
         label = "screen",
-    ) { key ->
-    when (key) {
-        "onboarding" -> app.scriptlet.ui.OnboardingScreen(
-            engine = engine,
-            onFinish = { name, code, desc ->
-                prefs.edit().putInt("onboarding_version", 3).apply()
-                onboardingDone = true
-                replayOnboarding = false
-                createSeed = Triple(name, code, desc)
-            },
-            onSkip = {
-                prefs.edit().putInt("onboarding_version", 3).apply()
-                onboardingDone = true
-                replayOnboarding = false
-            },
-        )
-        "help" -> HelpScreen(
-            onBack = { showHelp = false },
-            onReplayOnboarding = {
-                showHelp = false
-                replayOnboarding = true
-            },
-        )
-        "editor-new" -> EditorScreen(
-            store = store,
-            engine = engine,
-            initial = null,
-            seedName = createSeed!!.first,
-            seedCode = createSeed!!.second,
-            seedDesc = createSeed!!.third,
-            onBack = { createSeed = null },
-        )
-        "myset" -> ListScreen(
-            store = store,
-            onOpen = { editingId = it },
-            onNew = { name, code, desc -> createSeed = Triple(name, code, desc) },
-            onHelp = { showHelp = true },
-            onBack = { showMySet = false },
-        )
-        "feed" -> app.scriptlet.ui.FeedScreen(
-            store = store,
-            listState = feedListState,
-            onOpenScript = { id -> editingId = id },
-            onOpenMySet = { showMySet = true },
-            onHelp = { showHelp = true },
-        )
-        else -> {
-            val item = store.scripts.collectAsState().value.firstOrNull { it.id == editingId }
-            // The script may have been deleted elsewhere: leave the editor from
-            // an effect, never by writing state during composition.
-            androidx.compose.runtime.LaunchedEffect(item) {
-                if (item == null) editingId = null
-            }
-            if (item != null) {
+    ) { currentScreen ->
+        when (currentScreen) {
+            AppScreen.Page.Onboarding -> app.scriptlet.ui.OnboardingScreen(
+                engine = engine,
+                onFinish = { name, code, desc ->
+                    prefs.edit().putInt("onboarding_version", 3).apply()
+                    onboardingDone = true
+                    session.replayOnboarding = false
+                    session.editor = EditorDraft(null, name, code, desc)
+                },
+                onSkip = {
+                    prefs.edit().putInt("onboarding_version", 3).apply()
+                    onboardingDone = true
+                    session.replayOnboarding = false
+                },
+            )
+            AppScreen.Page.Help -> HelpScreen(
+                onBack = { session.showHelp = false },
+                onReplayOnboarding = {
+                    session.showHelp = false
+                    session.replayOnboarding = true
+                },
+            )
+            AppScreen.Page.MySet -> ListScreen(
+                store = store,
+                onOpen = ::openScript,
+                onNew = { name, code, desc -> session.editor = EditorDraft(null, name, code, desc) },
+                onHelp = { session.showHelp = true },
+                onBack = { session.showMySet = false },
+            )
+            AppScreen.Page.Feed -> app.scriptlet.ui.FeedScreen(
+                store = store,
+                listState = feedListState,
+                onOpenScript = ::openScript,
+                onOpenMySet = { session.showMySet = true },
+                onHelp = { session.showHelp = true },
+            )
+            is AppScreen.Edit -> {
+                val editor = currentScreen.draft
+                val active = session.editor === editor
+                val items by store.scripts.collectAsState()
+                val id = editor.currentId
+                val missing = id != null && items.none { it.id == id }
+
+                LaunchedEffect(active, missing) {
+                    if (active && missing && session.editor === editor && store.scripts.value.none { it.id == id }) {
+                        session.editor = null
+                    }
+                }
+
                 EditorScreen(
                     store = store,
                     engine = engine,
-                    initial = item,
-                    onBack = { editingId = null },
+                    draft = editor,
+                    active = active,
+                    onBack = {
+                        if (session.editor === editor) session.editor = null
+                    },
                 )
             }
         }
-    }
     }
 }
 
@@ -548,7 +570,7 @@ internal fun ListScreen(store: ScriptStore, onOpen: (String) -> Unit, onNew: (St
                     },
                     onRename = { newName -> store.update(item.copy(name = newName)); refreshWidgetsAsync(context) },
                     onDelete = {
-                        store.delete(item.id)
+                        val deleted = store.delete(item.id) ?: return@ScriptCard
                         refreshWidgetsAsync(context)
                         scope.launch {
                             val r = snackbarHostState.showSnackbar(
@@ -557,7 +579,7 @@ internal fun ListScreen(store: ScriptStore, onOpen: (String) -> Unit, onNew: (St
                                 duration = SnackbarDuration.Short,
                             )
                             if (r == SnackbarResult.ActionPerformed) {
-                                store.create(item.name, item.code, item.desc)
+                                store.restore(deleted)
                                 refreshWidgetsAsync(context)
                             }
                         }
@@ -871,7 +893,7 @@ internal fun HelpScreen(onBack: () -> Unit, onReplayOnboarding: () -> Unit) {
             stepArrow()
             stepRow(2, "実行して確かめる", "編集画面で「▶ 実行プレビュー」を押す")
             stepArrow()
-            stepRow(3, "ホーム画面に置く", "「ホーム画面に追加」→ 内容を決めて「この内容で決定」")
+            stepRow(3, "ホーム画面に置く", "「ホーム画面に追加」を押し、ホームアプリの確認画面で追加します。見た目はマイセットの「設定する」から変更できます。")
 
             sectionHead("🔄", "ウィジェットが更新されるタイミング", Tokens.Sky)
             Row(horizontalArrangement = Arrangement.spacedBy(Tokens.ItemSpacing)) {
@@ -1075,7 +1097,7 @@ private fun ScriptCard(
         AlertDialog(
             onDismissRequest = { deleteOpen = false },
             title = { Text("削除しますか") },
-            text = { Text("「${item.name}」を削除します。元に戻せません。") },
+            text = { Text("「${item.name}」を削除します。削除直後は「元に戻す」を選べます。") },
             confirmButton = {
                 TextButton(onClick = { deleteOpen = false; onDelete() }) { Text("削除") }
             },
@@ -1090,18 +1112,16 @@ private fun ScriptCard(
 internal fun EditorScreen(
     store: ScriptStore,
     engine: ScriptEngine,
-    initial: ScriptItem?,
-    seedName: String = "新しいスクリプト",
-    seedCode: String = "// ここにスクリプトを書く\nconst widget = new ListWidget();\n",
-    seedDesc: String = "",
+    draft: EditorDraft,
+    active: Boolean = true,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    var currentId by remember { mutableStateOf(initial?.id) }
-    var name by remember { mutableStateOf(initial?.name ?: seedName) }
-    var code by remember { mutableStateOf(initial?.code ?: seedCode) }
+    var currentId by draft::currentId
+    var name by draft::name
+    var code by draft::code
     var running by remember { mutableStateOf(false) }
     var editorMenu by remember { mutableStateOf(false) }
     var pasteNote by remember { mutableStateOf<String?>(null) }
@@ -1114,17 +1134,17 @@ internal fun EditorScreen(
     // as it was when the editor opened: otherwise every save leaves the editor
     // permanently "dirty" and each preview run rewrites the file (bumping the
     // updated-at timestamp and reshuffling the list) without any real change.
-    var savedName by remember { mutableStateOf(initial?.name ?: seedName) }
-    var savedCode by remember { mutableStateOf(initial?.code ?: seedCode) }
+    var savedName by draft::savedName
+    var savedCode by draft::savedCode
 
     fun save(): String {
         val id = currentId
         val savedId = if (id == null) {
-            val created = store.create(name, code, initial?.desc ?: seedDesc)
+            val created = store.create(name, code, draft.desc)
             currentId = created.id
             created.id
         } else {
-            store.update(ScriptItem(id, name, code, initial?.updatedAt ?: 0, initial?.desc ?: seedDesc))
+            store.update(ScriptItem(id, name, code, 0, draft.desc))
             id
         }
         savedName = name
@@ -1153,10 +1173,11 @@ internal fun EditorScreen(
     fun isDirty(): Boolean = name != savedName || code != savedCode
 
     fun backWithSave() {
+        if (!active) return
         if (isDirty()) save()
         onBack()
     }
-    BackHandler { backWithSave() }
+    BackHandler(enabled = active) { backWithSave() }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },

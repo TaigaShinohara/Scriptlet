@@ -170,9 +170,7 @@ private fun RenderNode(
             )
             if (node.type == "layer") {
                 Box(modifier = m) {
-                    node.children.forEach { child ->
-                        RenderNode(child, parentHorizontal = false, images = images, textScale = textScale)
-                    }
+                    LayerChildren(node.children, images, textScale)
                 }
                 return
             }
@@ -181,65 +179,131 @@ private fun RenderNode(
                 Box(modifier = m) {
                     if (horizontal) {
                         Row(
-                            verticalAlignment = when (node.alignItems) {
-                                "center" -> Alignment.CenterVertically
-                                "end" -> Alignment.Bottom
-                                else -> Alignment.Top
-                            },
-                        ) { ChildrenH(node, images, textScale) }
+                            verticalAlignment = node.rowAlignment(),
+                        ) { ChildrenH(node.spacedChildren(), node.rowAlignment(), images, textScale) }
                     } else {
                         Column(
-                            horizontalAlignment = when (node.alignItems) {
-                                "center" -> Alignment.CenterHorizontally
-                                "end" -> Alignment.End
-                                else -> Alignment.Start
-                            },
-                        ) { ChildrenV(node, images, textScale) }
+                            horizontalAlignment = node.columnAlignment(),
+                        ) { ChildrenV(node.spacedChildren(), node.columnAlignment(), images, textScale) }
                     }
                 }
             } else if (horizontal) {
                 Row(
                     modifier = m,
-                    verticalAlignment = when (node.alignItems) {
-                        "center" -> Alignment.CenterVertically
-                        "end" -> Alignment.Bottom
-                        else -> Alignment.Top
-                    },
-                ) { ChildrenH(node, images, textScale) }
+                    verticalAlignment = node.rowAlignment(),
+                ) { ChildrenH(node.spacedChildren(), node.rowAlignment(), images, textScale) }
             } else {
                 Column(
                     modifier = m,
-                    horizontalAlignment = when (node.alignItems) {
-                        "center" -> Alignment.CenterHorizontally
-                        "end" -> Alignment.End
-                        else -> Alignment.Start
-                    },
-                ) { ChildrenV(node, images, textScale) }
+                    horizontalAlignment = node.columnAlignment(),
+                ) { ChildrenV(node.spacedChildren(), node.columnAlignment(), images, textScale) }
+            }
+        }
+    }
+}
+
+private fun WidgetNode.rowAlignment() = when (alignItems) {
+    "center" -> Alignment.CenterVertically
+    "end" -> Alignment.Bottom
+    else -> Alignment.Top
+}
+
+private fun WidgetNode.columnAlignment() = when (alignItems) {
+    "center" -> Alignment.CenterHorizontally
+    "end" -> Alignment.End
+    else -> Alignment.Start
+}
+
+private fun WidgetNode.spacedChildren(): List<WidgetNode> {
+    if (spacing == 0) return children
+    return buildList {
+        val gap = WidgetNode(type = "spacer", length = spacing)
+        children.forEachIndexed { index, child ->
+            if (index > 0) add(gap)
+            add(child)
+        }
+    }
+}
+
+private fun WidgetNode.isFlexibleSpacer() = type == "spacer" && length < 0
+
+/** Glance containers only translate their first ten direct children. */
+internal fun glanceChildGroups(children: List<WidgetNode>): List<List<WidgetNode>> {
+    val maxChildren = 10
+    if (children.size <= maxChildren) return children.map(::listOf)
+
+    // Keep equal-weight spacers in the same parent when fixed runs can be
+    // grouped around them. When there are too many runs, use bounded groups.
+    val flexible = children.indices.filter { children[it].isFlexibleSpacer() }
+    if (flexible.isNotEmpty()) {
+        val groups = buildList {
+            var start = 0
+            for (index in flexible) {
+                if (start < index) add(children.subList(start, index))
+                add(listOf(children[index]))
+                start = index + 1
+            }
+            if (start < children.size) add(children.subList(start, children.size))
+        }
+        if (groups.size <= maxChildren) return groups
+    }
+
+    val groupSize = (children.size + maxChildren - 1) / maxChildren
+    return children.chunked(groupSize)
+}
+
+@Composable
+private fun LayerChildren(children: List<WidgetNode>, images: Map<String, Bitmap>, textScale: Float) {
+    for (group in glanceChildGroups(children)) {
+        val child = group.singleOrNull()
+        if (child != null) {
+            RenderNode(child, parentHorizontal = false, images = images, textScale = textScale)
+        } else {
+            Box { LayerChildren(group, images, textScale) }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.ChildrenH(
+    children: List<WidgetNode>,
+    alignment: Alignment.Vertical,
+    images: Map<String, Bitmap>,
+    textScale: Float,
+) {
+    for (group in glanceChildGroups(children)) {
+        val child = group.singleOrNull()
+        when {
+            child?.isFlexibleSpacer() == true -> Spacer(GlanceModifier.defaultWeight())
+            child != null -> RenderNode(child, parentHorizontal = true, images = images, textScale = textScale)
+            else -> {
+                val modifier = if (group.any { it.isFlexibleSpacer() }) GlanceModifier.defaultWeight() else GlanceModifier
+                Row(modifier = modifier, verticalAlignment = alignment) {
+                    ChildrenH(group, alignment, images, textScale)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun RowScope.ChildrenH(node: WidgetNode, images: Map<String, Bitmap>, textScale: Float = 1f) {
-    node.children.forEachIndexed { i, child ->
-        if (i > 0 && node.spacing > 0) Spacer(GlanceModifier.width(node.spacing.dp))
-        if (child.type == "spacer" && child.length < 0) {
-            Spacer(GlanceModifier.defaultWeight())
-        } else {
-            RenderNode(child, parentHorizontal = true, images = images, textScale = textScale)
-        }
-    }
-}
-
-@Composable
-private fun ColumnScope.ChildrenV(node: WidgetNode, images: Map<String, Bitmap>, textScale: Float = 1f) {
-    node.children.forEachIndexed { i, child ->
-        if (i > 0 && node.spacing > 0) Spacer(GlanceModifier.height(node.spacing.dp))
-        if (child.type == "spacer" && child.length < 0) {
-            Spacer(GlanceModifier.defaultWeight())
-        } else {
-            RenderNode(child, parentHorizontal = false, images = images, textScale = textScale)
+private fun ColumnScope.ChildrenV(
+    children: List<WidgetNode>,
+    alignment: Alignment.Horizontal,
+    images: Map<String, Bitmap>,
+    textScale: Float,
+) {
+    for (group in glanceChildGroups(children)) {
+        val child = group.singleOrNull()
+        when {
+            child?.isFlexibleSpacer() == true -> Spacer(GlanceModifier.defaultWeight())
+            child != null -> RenderNode(child, parentHorizontal = false, images = images, textScale = textScale)
+            else -> {
+                val modifier = if (group.any { it.isFlexibleSpacer() }) GlanceModifier.defaultWeight() else GlanceModifier
+                Column(modifier = modifier, horizontalAlignment = alignment) {
+                    ChildrenV(group, alignment, images, textScale)
+                }
+            }
         }
     }
 }
