@@ -29,8 +29,8 @@ android {
         applicationId = "app.scriptlet"
         minSdk = 26
         targetSdk = 36
-        versionCode = 48
-        versionName = "0.29.2-feedpreview"
+        versionCode = 49
+        versionName = "0.29.3-reviewfix"
     }
 
     signingConfigs {
