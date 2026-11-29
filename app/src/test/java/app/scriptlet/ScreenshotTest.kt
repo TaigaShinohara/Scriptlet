@@ -137,7 +137,7 @@ class ScreenshotTest {
                     EditorScreen(
                         store = store,
                         engine = ScriptEngine(store),
-                        initial = weather,
+                        draft = androidx.compose.runtime.remember { EditorDraft(weather) },
                         onBack = {},
                     )
                 }

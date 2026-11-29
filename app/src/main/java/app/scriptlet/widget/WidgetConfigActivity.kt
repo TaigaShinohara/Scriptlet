@@ -47,7 +47,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.glance.appwidget.AppWidgetId
 import androidx.lifecycle.lifecycleScope
 import app.scriptlet.engine.RunResult
 import app.scriptlet.engine.ScriptEngine
@@ -59,11 +58,16 @@ import kotlinx.coroutines.launch
 
 /** Shown when a widget is placed: pick the script and the frame customization for this widget instance. */
 class WidgetConfigActivity : ComponentActivity() {
+    private val store by lazy { app.scriptlet.data.StoreProvider.get(this) }
+    private val engineInstance = lazy { ScriptEngine(store) }
+    private val engine by engineInstance
 
-    // Glance 1.1.1 marks AppWidgetId @RestrictTo(LIBRARY_GROUP), yet building
-    // one from the raw id is the only public way to refresh a specific widget
-    // instance after configuring it — targeted suppression, with the reason.
-    @android.annotation.SuppressLint("RestrictedApi")
+    override fun onDestroy() {
+        if (engineInstance.isInitialized()) engine.close()
+        super.onDestroy()
+    }
+
+
     private suspend fun refreshWidget(appWidgetId: Int) {
         if (WidgetKinds.providerClassName(this, appWidgetId) ==
             AnimWidgetReceiver::class.java.name
@@ -71,7 +75,6 @@ class WidgetConfigActivity : ComponentActivity() {
             // Animation lane: render frame 0 right away, then hand over to
             // the frame-swap service (started here, in the foreground, which
             // is the one reliable FGS start point).
-            val engine = ScriptEngine(app.scriptlet.data.StoreProvider.get(this))
             when (val outcome = AnimRenderer.renderOnce(this, engine, appWidgetId, 0, 0)) {
                 is AnimOutcome.Frame -> AnimRenderer.push(this, appWidgetId, outcome.bitmap)
                 is AnimOutcome.Still -> AnimRenderer.push(this, appWidgetId, outcome.bitmap)
@@ -80,7 +83,7 @@ class WidgetConfigActivity : ComponentActivity() {
             WidgetAnimator.start(this)
             return
         }
-        WidgetKinds.widgetFor(this, appWidgetId).update(this, AppWidgetId(appWidgetId))
+        WidgetKinds.requestRefresh(this, appWidgetId)
     }
 
     companion object {
@@ -103,8 +106,6 @@ class WidgetConfigActivity : ComponentActivity() {
             return
         }
 
-        val store = app.scriptlet.data.StoreProvider.get(this)
-        val engine = ScriptEngine(store)
         val config = WidgetConfigStore(this)
         // First-time setup (this widget had no script yet) counts as
         // "adding": after deciding, go straight to the home screen so the

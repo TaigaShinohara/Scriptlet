@@ -1,5 +1,7 @@
 package app.scriptlet.engine
 
+import java.security.MessageDigest
+
 object SampleScripts {
     /** Stable keys, index-aligned with [all]; used to seed new samples on upgrade without resurrecting deleted ones. */
     val keys: List<String> = listOf(
@@ -210,8 +212,32 @@ object SampleScripts {
         "日替わりの感謝テーマ",
         "日替わりのコード進行とキー",
         "サブスク・ポイント・手続きの期限を近い順に静かに表示（書き換え式）",
-        "確定申告など毎年の主な制度の期限（登録なし）",
+        "確定申告など、公表済みの期限を出典付きで表示",
     )
+
+    /** Update existing copies of these presets without replacing the user's ITEMS. */
+    internal fun upgradeDeadlinePreset(code: String): String {
+        if (!code.startsWith("// 📅 期限レーダー") && !code.startsWith("// 🏛 制度の期限")) return code
+        fun digest(value: String): String = MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
+        // Hashes of the 0.29.2 source and the radar's generated section.
+        when (digest(code)) {
+            "fd6f3c93bfd35bf5bd0c5f6d64f4f2fb71a310ba759bf947072503ff98069a51" ->
+                return all[keys.indexOf("deadline-radar")].second
+            "bd3acfa58b18740f586a6c44138a50b4b8d2e88aa70b310107e6db009442903d" ->
+                return all[keys.indexOf("seido-deadlines")].second
+        }
+        val boundary = "\n];\n"
+        val body = code.substringAfter(boundary, "")
+        if (code.startsWith("// 📅 期限レーダー") &&
+            digest(body) == "06ba15017f01307bd8da0920bcf5275f4a5b32a9cc12622f99e3341a307bf146"
+        ) {
+            val updatedBody = all[keys.indexOf("deadline-radar")].second.substringAfter(boundary)
+            return code.substringBefore(boundary) + boundary + updatedBody
+        }
+        return code
+    }
 
     /** The showcase presets: full real-world widgets, offered first when creating. */
     val featuredKeys: Set<String> = setOf("showcase-weather", "quake", "fx-chart", "analog-clock")
@@ -4301,70 +4327,97 @@ Script.setWidget(widget);
 const ITEMS=[
  {title:"ポイント失効", date:"2026-12-05", kind:"ポイント", repeat:"none"},
  {title:"サブスク更新", date:"2026-12-25", kind:"サブスク", repeat:"monthly", amount:1743},
- {title:"確定申告", date:"2027-03-15", kind:"手続き", repeat:"yearly"},
+ {title:"年会費の確認", date:"2027-03-15", kind:"支払い", repeat:"yearly"},
  {title:"免許更新", date:"2027-06-10", kind:"手続き", repeat:"none"}
 ];
-function parseD(s){const p=s.split("-");return new Date(parseInt(p[0],10),parseInt(p[1],10)-1,parseInt(p[2],10));}
-function fmt(n){return (""+n).replace(/\B(?=(\d{3})+(?!\d))/g,",");}
-const now=new Date();const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
-const ups=[],past=[];
-for(const it of ITEMS){
- let d=parseD(it.date);
- if(it.repeat==="monthly"||it.repeat==="yearly"){
-   let guard=0;
-   while(d<today&&guard<240){ if(it.repeat==="monthly"){d=new Date(d.getFullYear(),d.getMonth()+1,d.getDate());}else{d=new Date(d.getFullYear()+1,d.getMonth(),d.getDate());} guard++; }
-   it.next=d; ups.push(it);
- } else if(d>=today){ it.next=d; ups.push(it); }
- else { const ago=Math.round((today-d)/86400000); if(ago<=30){ it.ago=ago; past.push(it);} }
+const DAY = 86400000;
+function parseD(s) {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!parts) return null;
+  const year = Number(parts[1]), month = Number(parts[2]) - 1, day = Number(parts[3]);
+  const d = new Date(Date.UTC(year, month, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month && d.getUTCDate() === day ? d : null;
 }
-ups.sort(function(a,b){return a.next-b.next;});
+function nextDate(anchor, repeat, today) {
+  if (anchor >= today || (repeat !== "monthly" && repeat !== "yearly")) return anchor;
+  const monthly = repeat === "monthly";
+  const year = today.getUTCFullYear();
+  const month = monthly ? today.getUTCMonth() : anchor.getUTCMonth();
+  function occurrence(y, m) {
+    const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(y, m, Math.min(anchor.getUTCDate(), lastDay)));
+  }
+  const thisPeriod = occurrence(year, month);
+  if (thisPeriod >= today) return thisPeriod;
+  return monthly ? occurrence(year, month + 1) : occurrence(year + 1, month);
+}
+function fmt(n){return (""+n).replace(/\B(?=(\d{3})+(?!\d))/g,",");}
+const now = new Date();
+const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+const ups = [], past = [];
+let invalid = 0;
+for (const it of ITEMS) {
+  const anchor = parseD(it.date);
+  if (!anchor) { invalid++; continue; }
+  const next = nextDate(anchor, it.repeat, today);
+  if (next >= today) ups.push({ ...it, next });
+  else if ((today - next) / DAY <= 30) past.push({ ...it, next });
+}
+ups.sort((a,b) => a.next - b.next);
+past.sort((a,b) => b.next - a.next);
 function colorFor(days){ if(days<=7)return "#c2185b"; if(days<=30)return "#e65100"; return "#555555"; }
-function md(d){return (d.getMonth()+1)+"/"+d.getDate();}
+function md(d){return (d.getUTCMonth()+1)+"/"+d.getUTCDate();}
 const widget=new ListWidget();widget.setPadding(12,14,12,14);
 const h=widget.addText("📅 ちかい期限");h.font=Font.boldSystemFont(14);h.textColor=new Color("#0277bd");
-if(ups.length===0){ const t=widget.addText("しばらく先のものばかりです");t.font=Font.boldSystemFont(16); }
-const show=ups.slice(0,3);
-for(const it of show){
- const days=Math.round((it.next-today)/86400000);
+if(ups.length===0){ const t=widget.addText("今後の期限はありません");t.font=Font.boldSystemFont(16); }
+for(const it of ups.slice(0,3)){
+ const days=(it.next-today)/DAY;
  const label=days===0?"今日":("あと "+days+" 日");
  const t=widget.addText(label+" ・ "+it.title);t.font=Font.boldSystemFont(16);t.textColor=new Color(colorFor(days));
  let sub=it.kind+" ・ "+md(it.next);
  if(it.amount)sub+=" ・ ¥"+fmt(it.amount);
  const s=widget.addText(sub);s.font=Font.systemFont(10);s.textColor=new Color("#888888");
 }
-if(past.length>0){ const p0=past[0]; const pt=widget.addText("過ぎたもの："+p0.title+"（"+md(parseD(p0.date))+"）");pt.font=Font.systemFont(10);pt.textColor=new Color("#aaaaaa"); }
-const f=widget.addText("期限はスクリプト内の ITEMS で変更できます");f.font=Font.systemFont(10);f.textColor=new Color("#888888");
+if(past.length>0){ const p0=past[0]; const pt=widget.addText("過ぎたもの："+p0.title+"（"+md(p0.next)+"）");pt.font=Font.systemFont(10);pt.textColor=new Color("#aaaaaa"); }
+const f=widget.addText(invalid>0 ? "ITEMS の日付を確認してください（YYYY-MM-DD）" : "期限はスクリプト内の ITEMS で変更できます");f.font=Font.systemFont(10);f.textColor=new Color("#888888");
 Script.setWidget(widget);
 """.trimIndent(),
         "🏛 制度の期限" to """
-// 🏛 制度の期限（毎年の主な期限・データ登録なし）
-const ITEMS=[
- {title:"確定申告", m:3, d:15},
- {title:"自動車税", m:5, d:31},
- {title:"固定資産税 第1期", m:6, d:30, note:"目安"},
- {title:"ふるさと納税", m:12, d:31}
+// 🏛 制度の期限（公表済みの日付・日本時間）
+const ITEMS = [
+ {title:"所得税の確定申告", date:"2026-03-16", source:"国税庁",
+  url:"https://www.nta.go.jp/taxes/shiraberu/shinkoku/tokushu/index.htm"},
+ {title:"所得税の確定申告", date:"2027-03-15", source:"国税庁",
+  url:"https://www.nta.go.jp/publication/pamph/koho/kurashi/pdf/19.pdf"},
+ {title:"自動車税", date:"2026-06-01", source:"東京都",
+  url:"https://www.tax.metro.tokyo.lg.jp/information/update/r8/05/20260515"},
+ {title:"固定資産税 第1期", date:"2026-06-30", source:"東京23区",
+  url:"https://www.tax.metro.tokyo.lg.jp/information/update/r8/06/20260601"}
 ];
-const now=new Date();const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
-const ups=[];
-for(const it of ITEMS){
- let dt=new Date(today.getFullYear(),it.m-1,it.d);
- if(dt<today)dt=new Date(today.getFullYear()+1,it.m-1,it.d);
- it.next=dt; ups.push(it);
-}
-ups.sort(function(a,b){return a.next-b.next;});
+const jst = new Date(Date.now() + 9 * 3600000);
+// Use UTC midnight to compare dates on the Japanese civil calendar.
+const today = Date.UTC(jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate());
+const year = jst.getUTCFullYear();
+const deadlines = ITEMS.map(it => ({ ...it, day: Date.parse(it.date + "T00:00:00Z") }));
+deadlines.push({
+  title:"ふるさと納税の年内寄附", day:Date.UTC(year, 11, 31),
+  source:"締切時刻は寄附先で確認"
+});
+const upcoming = deadlines.filter(it => it.day >= today).sort((a,b) => a.day - b.day);
 function colorFor(days){ if(days<=7)return "#c2185b"; if(days<=30)return "#e65100"; return "#555555"; }
-function md(d){return (d.getMonth()+1)+"/"+d.getDate();}
 const widget=new ListWidget();widget.setPadding(12,14,12,14);
 const h=widget.addText("🏛 制度の期限");h.font=Font.boldSystemFont(14);h.textColor=new Color("#0277bd");
-const show=ups.slice(0,3);
-for(const it of show){
- const days=Math.round((it.next-today)/86400000);
+for(const it of upcoming.slice(0,3)){
+ const days=(it.day-today)/86400000;
  const label=days===0?"今日":("あと "+days+" 日");
  const t=widget.addText(label+" ・ "+it.title);t.font=Font.boldSystemFont(16);t.textColor=new Color(colorFor(days));
- let sub=md(it.next); if(it.note)sub+=" ・ "+it.note;
- const s=widget.addText(sub);s.font=Font.systemFont(10);s.textColor=new Color("#888888");
+ const d=new Date(it.day);
+ const date=d.getUTCFullYear()+"/"+(d.getUTCMonth()+1)+"/"+d.getUTCDate();
+ const sourceText=date+" ・ "+it.source;
+ const row=it.url ? widget.addLink(sourceText,it.url) : widget.addText(sourceText);
+ row.font=Font.systemFont(10);row.textColor=new Color("#888888");
 }
-const f=widget.addText("主な制度の期限です。固定資産税の期日は自治体で異なります");f.font=Font.systemFont(10);f.textColor=new Color("#888888");
+const f=widget.addText("個別の延長・地方税の日程は公式案内を確認");f.font=Font.systemFont(10);f.textColor=new Color("#888888");
 Script.setWidget(widget);
 """.trimIndent()
     )

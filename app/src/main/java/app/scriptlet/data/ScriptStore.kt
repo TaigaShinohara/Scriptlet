@@ -8,6 +8,8 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
+internal const val ONBOARDING_TRIAL_SCRIPT_ID = "onboarding-trial"
+
 data class ScriptItem(
     val id: String,
     val name: String,
@@ -15,6 +17,11 @@ data class ScriptItem(
     val updatedAt: Long,
     /** One-line summary shown in pickers; empty for user scripts (UI falls back to a code excerpt). */
     val desc: String = "",
+)
+
+class DeletedScript internal constructor(
+    internal val item: ScriptItem,
+    internal val storage: String?,
 )
 
 /** File-based script storage: index.json (id/name/updatedAt) + one .js file per script. */
@@ -88,6 +95,15 @@ class ScriptStore(context: Context) {
             }
         }
         reload()
+        var upgradedAny = false
+        for (item in _scripts.value) {
+            val upgraded = app.scriptlet.engine.SampleScripts.upgradeDeadlinePreset(item.code)
+            if (upgraded != item.code) {
+                runCatching { writeCode(item.copy(code = upgraded)) }
+                    .onSuccess { upgradedAny = true }
+            }
+        }
+        if (upgradedAny) reload()
     }
 
     @Synchronized
@@ -142,19 +158,40 @@ class ScriptStore(context: Context) {
     }
 
     @Synchronized
-    fun delete(id: String) {
+    fun delete(id: String): DeletedScript? {
         reload()
+        val items = _scripts.value
+        val item = items.firstOrNull { it.id == id } ?: return null
+        val storage = loadKv().optJSONObject(id)?.toString()
+        saveIndex(items.filterNot { it.id == id })
         File(dir, "$id.js").delete()
-        runCatching {
-            val all = loadKv()
-            if (all.has(id)) {
-                all.remove(id)
-                writeAtomic(kvFile, all.toString())
-                kvCache = all
-            }
+        if (storage != null) {
+            runCatching { replaceScriptStorage(id, null) }
+                .onFailure { kvCache = null }
         }
-        saveIndex(_scripts.value.filter { it.id != id })
         reload()
+        return DeletedScript(item, storage)
+    }
+
+    @Synchronized
+    fun restore(deleted: DeletedScript) {
+        reload()
+        val item = deleted.item
+        val items = _scripts.value
+        if (items.any { it.id == item.id }) return
+        writeCode(item)
+        replaceScriptStorage(item.id, deleted.storage)
+        saveIndex(items + item)
+        reload()
+    }
+
+    private fun replaceScriptStorage(id: String, storage: String?) {
+        val current = loadKv()
+        if (storage == null && !current.has(id)) return
+        val next = JSONObject(current.toString())
+        if (storage == null) next.remove(id) else next.put(id, JSONObject(storage))
+        writeAtomic(kvFile, next.toString())
+        kvCache = next
     }
 
     // ---- per-script key-value storage (JS Storage API) ----
@@ -181,6 +218,8 @@ class ScriptStore(context: Context) {
 
     @Synchronized
     fun kvSet(scriptId: String, key: String, value: String) {
+        // A detached widget run may finish after its script was deleted.
+        if (scriptId != ONBOARDING_TRIAL_SCRIPT_ID && _scripts.value.none { it.id == scriptId }) return
         try {
             val all = loadKv()
             val per = all.optJSONObject(scriptId) ?: JSONObject().also { all.put(scriptId, it) }

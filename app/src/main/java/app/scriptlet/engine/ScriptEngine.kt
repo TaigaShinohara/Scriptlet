@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -32,23 +33,24 @@ sealed interface RunResult {
     data class Error(val message: String, val line: Int?, val logs: List<String>) : RunResult
 }
 
-/** Reads at most [maxBytes] + 1 bytes so an oversized response fails the size check instead of exhausting memory first. */
+/** Returns the full response or throws if it exceeds [maxBytes]. */
 internal fun InputStream.readCapped(maxBytes: Int): ByteArray {
+    require(maxBytes >= 0)
     val buffer = ByteArray(8192)
     val out = java.io.ByteArrayOutputStream()
-    var total = 0
-    while (true) {
-        val n = read(buffer)
-        if (n < 0) break
-        total += n
-        if (total > maxBytes) break
+    var remaining = maxBytes
+    while (remaining > 0) {
+        val n = read(buffer, 0, minOf(buffer.size, remaining))
+        if (n == -1) return out.toByteArray()
         out.write(buffer, 0, n)
+        remaining -= n
     }
+    if (read() != -1) throw java.io.IOException("Response too large (limit: ${maxBytes / 1024} KB)")
     return out.toByteArray()
 }
 
 @OptIn(ExperimentalQuickJsApi::class)
-class ScriptEngine(private val store: ScriptStore) {
+class ScriptEngine(private val store: ScriptStore) : AutoCloseable {
 
     // Runs are serialized per "slot" (one mutex + one dedicated thread).
     // QuickJS is a native runtime, and a run can stall inside a native call
@@ -71,7 +73,8 @@ class ScriptEngine(private val store: ScriptStore) {
         }.asCoroutineDispatcher()
     }
 
-    @Volatile private var slot = Slot()
+    private var slot = Slot()
+    private var closed = false
     private val watchdog = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "scriptlet-watchdog").apply { isDaemon = true }
     }
@@ -83,12 +86,15 @@ class ScriptEngine(private val store: ScriptStore) {
         frame: Int = 0,
         elapsedMs: Long = 0,
     ): RunResult {
-        val mySlot = slot
         val finished = java.util.concurrent.atomic.AtomicBoolean(false)
-        val guard = watchdog.schedule(
-            { if (!finished.get()) recycle(mySlot) },
-            WEDGE_MS, java.util.concurrent.TimeUnit.MILLISECONDS,
-        )
+        val (mySlot, guard) = synchronized(this) {
+            check(!closed) { "Script engine is closed" }
+            val current = slot
+            current to watchdog.schedule(
+                { if (!finished.get()) recycle(current) },
+                WEDGE_MS, java.util.concurrent.TimeUnit.MILLISECONDS,
+            )
+        }
         return try {
             mySlot.mutex.withLock { runInternal(scriptId, code, mySlot.dispatcher, frame, elapsedMs) }
         } finally {
@@ -99,11 +105,20 @@ class ScriptEngine(private val store: ScriptStore) {
 
     private fun recycle(poisoned: Slot) {
         synchronized(this) {
-            if (slot === poisoned) {
+            if (!closed && slot === poisoned) {
                 slot = Slot()
                 try { poisoned.dispatcher.close() } catch (_: Exception) {}
             }
         }
+    }
+
+    @Synchronized
+    override fun close() {
+        if (closed) return
+        closed = true
+        detachedScope.cancel()
+        watchdog.shutdownNow()
+        slot.dispatcher.close()
     }
 
     /**
@@ -252,7 +267,6 @@ class ScriptEngine(private val store: ScriptStore) {
                 throw IllegalStateException("HTTP $code")
             }
             val bytes = conn.inputStream.use { it.readCapped(MAX_FETCH_BYTES) }
-            require(bytes.size <= MAX_FETCH_BYTES) { "Response too large (>512KB)" }
             return bytes.toString(Charsets.UTF_8)
         } finally {
             conn.disconnect()

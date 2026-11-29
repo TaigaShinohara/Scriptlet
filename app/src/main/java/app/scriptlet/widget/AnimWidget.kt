@@ -205,15 +205,16 @@ class AnimWidgetReceiver : AppWidgetProvider() {
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             try {
-                val engine = ScriptEngine(StoreProvider.get(context))
-                for (id in appWidgetIds) {
-                    when (val outcome = AnimRenderer.renderOnce(context, engine, id, 0, 0)) {
-                        is AnimOutcome.Frame -> AnimRenderer.push(context, id, outcome.bitmap)
-                        is AnimOutcome.Still -> AnimRenderer.push(context, id, outcome.bitmap)
-                        AnimOutcome.Failed -> AnimRenderer.push(
-                            context, id,
-                            AnimRenderer.placeholder(context, "読み込み中…"),
-                        )
+                ScriptEngine(StoreProvider.get(context)).use { engine ->
+                    for (id in appWidgetIds) {
+                        when (val outcome = AnimRenderer.renderOnce(context, engine, id, 0, 0)) {
+                            is AnimOutcome.Frame -> AnimRenderer.push(context, id, outcome.bitmap)
+                            is AnimOutcome.Still -> AnimRenderer.push(context, id, outcome.bitmap)
+                            AnimOutcome.Failed -> AnimRenderer.push(
+                                context, id,
+                                AnimRenderer.placeholder(context, "読み込み中…"),
+                            )
+                        }
                     }
                 }
                 WidgetAnimator.start(context)
@@ -304,6 +305,7 @@ class AnimService : Service() {
         } catch (_: Exception) {
         }
         scope.cancel()
+        engine?.close()
         super.onDestroy()
     }
 
