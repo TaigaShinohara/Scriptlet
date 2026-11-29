@@ -72,6 +72,17 @@ android {
     }
 }
 
+// Paparazzi 1.3.5's layoutlib cannot reflect Android 16's Build fields.
+// Keep the app's compile SDK and use the Android 15 stub only in JVM tests.
+val paparazziAndroidStub = androidComponents.sdkComponents.sdkDirectory.map { sdk ->
+    val stub = sdk.file("platforms/android-35/android.jar").asFile
+    check(stub.isFile) { "Install Android SDK Platform 35 to run Scriptlet's JVM tests." }
+    stub
+}
+android.testOptions.unitTests.all { test ->
+    test.classpath = test.classpath.filter { it.name != "android.jar" } + files(paparazziAndroidStub)
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)

@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import app.scriptlet.EmojiTile
 import app.scriptlet.data.ScriptStore
 import app.scriptlet.engine.SampleScripts
+import app.scriptlet.engine.WidgetNode
 import app.scriptlet.splitLeadingEmoji
 import kotlinx.coroutines.launch
 import android.content.Context
@@ -93,6 +94,7 @@ internal fun FeedScreen(
     onOpenScript: (String) -> Unit,
     onOpenMySet: () -> Unit = {},
     onHelp: () -> Unit = {},
+    initialPreviews: Map<String, WidgetNode>? = null,
 ) {
     val scripts by store.scripts.collectAsState()
     val context = LocalContext.current
@@ -104,9 +106,9 @@ internal fun FeedScreen(
     }
     // Bundled sample trees for the preview zones (v0.29.2), loaded once
     // off the main thread; cards fall back to the skeleton until ready.
-    var previews by remember { mutableStateOf<Map<String, app.scriptlet.engine.WidgetNode>?>(null) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        previews = FeedPreviews.load(context)
+    var previews by remember(initialPreviews) { mutableStateOf(initialPreviews) }
+    androidx.compose.runtime.LaunchedEffect(initialPreviews) {
+        if (initialPreviews == null) previews = FeedPreviews.load(context)
     }
     // Feed filter: "all", "bm" (bookmarks) or a genre tag (v0.26.0).
     var filter by rememberSaveable { mutableStateOf("all") }
@@ -261,7 +263,7 @@ private fun FeedCard(
     name: String,
     desc: String,
     seed: String,
-    previewTree: app.scriptlet.engine.WidgetNode?,
+    previewTree: WidgetNode?,
     added: Boolean,
     bookmarked: Boolean,
     tags: List<String> = emptyList(),

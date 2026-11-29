@@ -25,7 +25,9 @@ class DeletedScript internal constructor(
 )
 
 /** File-based script storage: index.json (id/name/updatedAt) + one .js file per script. */
-class ScriptStore(context: Context) {
+class ScriptStore internal constructor(context: Context, private val newId: () -> String) {
+    constructor(context: Context) : this(context, { UUID.randomUUID().toString() })
+
     // Always the application context: the store outlives any single screen.
     private val dir = File(context.applicationContext.filesDir, "scripts").apply { mkdirs() }
     private val indexFile = File(dir, "index.json")
@@ -48,7 +50,7 @@ class ScriptStore(context: Context) {
             val now = System.currentTimeMillis()
             val seeds = app.scriptlet.engine.SampleScripts.all.mapIndexed { i, (name, code) ->
                 i to ScriptItem(
-                    UUID.randomUUID().toString(), name, code, now - i,
+                    newId(), name, code, now - i,
                     app.scriptlet.engine.SampleScripts.descs.getOrElse(i) { "" },
                 )
             }.filter { (i, _) ->
@@ -82,7 +84,7 @@ class ScriptStore(context: Context) {
                 val added = missing.mapIndexed { i, (name, code) ->
                     val keyIdx = app.scriptlet.engine.SampleScripts.all.indexOfFirst { it.first == name }
                     ScriptItem(
-                        UUID.randomUUID().toString(), name, code, now - i,
+                        newId(), name, code, now - i,
                         if (keyIdx >= 0) app.scriptlet.engine.SampleScripts.descs.getOrElse(keyIdx) { "" } else "",
                     )
                 }
@@ -141,7 +143,7 @@ class ScriptStore(context: Context) {
         // since this instance last looked, and mutating from a stale in-memory
         // list would silently roll its changes back.
         reload()
-        val item = ScriptItem(UUID.randomUUID().toString(), name, code, System.currentTimeMillis(), desc)
+        val item = ScriptItem(newId(), name, code, System.currentTimeMillis(), desc)
         writeCode(item)
         saveIndex(_scripts.value + item)
         reload()
