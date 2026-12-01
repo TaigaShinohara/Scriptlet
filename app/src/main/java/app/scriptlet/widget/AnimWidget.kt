@@ -20,6 +20,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import android.widget.RemoteViews
 import app.scriptlet.R
@@ -27,6 +28,7 @@ import app.scriptlet.data.StoreProvider
 import app.scriptlet.engine.CanvasRenderer
 import app.scriptlet.engine.RunResult
 import app.scriptlet.engine.ScriptEngine
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,6 +36,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -225,15 +228,19 @@ class AnimWidgetReceiver : AppWidgetProvider() {
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
-        // The service loop re-reads the live id set every tick and stops
-        // itself when none remain; nothing to clean up per instance.
+        // Wake a loop that is parked for a dark screen, so it can see that
+        // nothing is left and stop. While the screen is on it notices on
+        // its own within a tick.
+        AnimService.noteWidgetsChanged()
     }
 }
 
 /**
  * The frame-barrage loop. Foreground service (type specialUse — the only
  * type with no cumulative runtime cap; dataSync would be throttled to
- * 6h/24h on Android 15+). Runs only while the screen is on.
+ * 6h/24h on Android 15+). Drawing runs only while the screen is on.
+ * While the screen is off the loop suspends until the next screen-on
+ * (or until the last widget is removed). It does not wake every tick.
  */
 class AnimService : Service() {
 
@@ -241,7 +248,11 @@ class AnimService : Service() {
     private var loopJob: Job? = null
     private var engine: ScriptEngine? = null
 
+    private val screenLock = Any()
+
     @Volatile private var screenOn = true
+
+    private var screenWaiter: CancellableContinuation<Unit>? = null
 
     private class WidgetState {
         var frame: Int = 0
@@ -256,25 +267,62 @@ class AnimService : Service() {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> screenOn = false
+                Intent.ACTION_SCREEN_OFF -> {
+                    synchronized(screenLock) { screenOn = false }
+                }
                 Intent.ACTION_SCREEN_ON -> {
-                    screenOn = true
-                    // Restart each widget's clock so elapsedMs does not jump
-                    // by the whole screen-off duration on the next frame.
                     val now = SystemClock.uptimeMillis()
-                    states.values.forEach {
-                        it.startUptime = now - it.frame * it.intervalMs
-                        it.nextDueUptime = now
+                    synchronized(screenLock) {
+                        screenOn = true
+                        // Restart each widget's clock so elapsedMs does not jump
+                        // by the whole screen-off duration on the next frame.
+                        states.values.forEach {
+                            it.startUptime = now - it.frame * it.intervalMs
+                            it.nextDueUptime = now
+                        }
                     }
+                    wakeScreenWaiter()
                 }
             }
         }
+    }
+
+    private suspend fun awaitScreenOn() {
+        suspendCancellableCoroutine { cont ->
+            val on = synchronized(screenLock) {
+                if (screenOn) {
+                    true
+                } else {
+                    screenWaiter = cont
+                    cont.invokeOnCancellation {
+                        synchronized(screenLock) {
+                            if (screenWaiter === cont) screenWaiter = null
+                        }
+                    }
+                    false
+                }
+            }
+            // Resume outside the lock. Resuming here continues the loop
+            // immediately, and that loop must not run while the lock is held.
+            if (on) cont.resume(Unit) { _, _, _ -> }
+        }
+    }
+
+    private fun wakeScreenWaiter() {
+        val waiter = synchronized(screenLock) {
+            val current = screenWaiter
+            screenWaiter = null
+            current
+        }
+        // The handler form does not throw when the loop was already cancelled.
+        waiter?.resume(Unit) { _, _, _ -> }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
+        onWidgetsChanged = { wakeScreenWaiter() }
         engine = ScriptEngine(StoreProvider.get(this))
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -284,6 +332,13 @@ class AnimService : Service() {
             registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(screenReceiver, filter)
+        }
+        // SCREEN_OFF is not sticky, so a screen that is already off never
+        // delivers it. Read the live state after registering. Broadcasts are
+        // queued on this same thread until onCreate returns, so this read is
+        // the state the loop must start from.
+        synchronized(screenLock) {
+            screenOn = getSystemService(PowerManager::class.java)?.isInteractive != false
         }
         startForegroundWithNotification()
     }
@@ -300,11 +355,13 @@ class AnimService : Service() {
     }
 
     override fun onDestroy() {
+        onWidgetsChanged = null
         try {
             unregisterReceiver(screenReceiver)
         } catch (_: Exception) {
         }
         scope.cancel()
+        wakeScreenWaiter()
         engine?.close()
         super.onDestroy()
     }
@@ -349,16 +406,25 @@ class AnimService : Service() {
         var emptyTicks = 0
         while (true) {
             val ids = WidgetAnimator.animWidgetIds(this)
-            if (ids.isEmpty()) {
-                // Nothing to animate: give stragglers ~10s, then stop.
-                if (++emptyTicks > 20) {
-                    stopSelf()
-                    return
+            when (animLoopStep(screenOn, ids.size)) {
+                AnimLoopStep.CountEmpty -> {
+                    // Nothing to animate: give stragglers ~10s, then stop.
+                    if (++emptyTicks > 20) {
+                        stopSelf()
+                        return
+                    }
+                    delay(100)
                 }
-            } else {
-                emptyTicks = 0
-                states.keys.retainAll(ids.toSet())
-                if (screenOn) {
+                AnimLoopStep.ParkUntilScreenOn -> {
+                    // Dark screen: suspend until it turns on (or the last widget
+                    // is removed). A 100ms poll here would wake the CPU all night.
+                    emptyTicks = 0
+                    states.keys.retainAll(ids.toSet())
+                    awaitScreenOn()
+                }
+                AnimLoopStep.Render -> {
+                    emptyTicks = 0
+                    states.keys.retainAll(ids.toSet())
                     val now = SystemClock.uptimeMillis()
                     for (id in ids) {
                         val state = states.getOrPut(id) { WidgetState() }
@@ -390,14 +456,21 @@ class AnimService : Service() {
                             }
                         }
                     }
+                    delay(100)
                 }
             }
-            delay(100)
         }
     }
 
     companion object {
         const val ACTION_STOP = "app.scriptlet.action.ANIM_STOP"
         private const val NOTIF_ID = 4201
+
+        @Volatile
+        private var onWidgetsChanged: (() -> Unit)? = null
+
+        internal fun noteWidgetsChanged() {
+            onWidgetsChanged?.invoke()
+        }
     }
 }

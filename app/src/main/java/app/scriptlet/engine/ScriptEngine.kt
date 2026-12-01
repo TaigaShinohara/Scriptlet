@@ -80,11 +80,20 @@ class ScriptEngine(private val store: ScriptStore) : AutoCloseable {
     }
     private val detachedScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /**
+     * Nano-time after which fetch must throw so the script's catch still has
+     * [SCRIPT_RUN_GRACE_MS]. [Long.MAX_VALUE] means "fetch's own deadline only"
+     * (the editor). QuickJS may invoke fetch off the script thread.
+     */
+    @Volatile
+    private var runDeadlineNs: Long = Long.MAX_VALUE
+
     suspend fun run(
         scriptId: String,
         code: String,
         frame: Int = 0,
         elapsedMs: Long = 0,
+        runBudgetMs: Long? = null,
     ): RunResult {
         val finished = java.util.concurrent.atomic.AtomicBoolean(false)
         val (mySlot, guard) = synchronized(this) {
@@ -96,7 +105,18 @@ class ScriptEngine(private val store: ScriptStore) : AutoCloseable {
             )
         }
         return try {
-            mySlot.mutex.withLock { runInternal(scriptId, code, mySlot.dispatcher, frame, elapsedMs) }
+            mySlot.mutex.withLock {
+                runDeadlineNs = if (runBudgetMs == null) {
+                    Long.MAX_VALUE
+                } else {
+                    System.nanoTime() + runBudgetMs * 1_000_000L
+                }
+                try {
+                    runInternal(scriptId, code, mySlot.dispatcher, frame, elapsedMs)
+                } finally {
+                    runDeadlineNs = Long.MAX_VALUE
+                }
+            }
         } finally {
             finished.set(true)
             guard.cancel(false)
@@ -131,8 +151,9 @@ class ScriptEngine(private val store: ScriptStore) : AutoCloseable {
         code: String,
         frame: Int = 0,
         elapsedMs: Long = 0,
+        runBudgetMs: Long? = null,
     ): Deferred<RunResult> =
-        detachedScope.async { run(scriptId, code, frame, elapsedMs) }
+        detachedScope.async { run(scriptId, code, frame, elapsedMs, runBudgetMs) }
 
     private suspend fun runInternal(
         scriptId: String,
@@ -237,9 +258,11 @@ class ScriptEngine(private val store: ScriptStore) : AutoCloseable {
         // budget — but on real device networks the weather API still hit the
         // 9s read cap and errored (user report, 2026-11-17: 「時間切れで
         // エラー」). The deadline is now 28s with a 14s read cap, and the
-        // editor's budget grew to 40s to stay comfortably outside it. Widget
-        // renders keep their own shorter budget and fall back to cache.
-        val deadline = System.nanoTime() + FETCH_DEADLINE_MS * 1_000_000L
+        // editor's budget grew to 40s to stay comfortably outside it.
+        // A caller that passes a run budget (the home-screen widget) clips this
+        // deadline so the failure is a normal exception: the script's catch can
+        // still draw saved data. Abandoning the run from the outside skips that catch.
+        val deadline = fetchAttemptDeadlineNs(System.nanoTime(), runDeadlineNs)
         var lastTimeout: java.net.SocketTimeoutException? = null
         repeat(2) {
             val remainingMs = (deadline - System.nanoTime()) / 1_000_000L
@@ -279,8 +302,5 @@ class ScriptEngine(private val store: ScriptStore) : AutoCloseable {
 
         /** A run in flight longer than this is treated as wedged; its slot is recycled for the next run. */
         const val WEDGE_MS = 30_000L
-
-        /** Overall budget for one fetch() call, retries included (see httpGet). */
-        const val FETCH_DEADLINE_MS = 28_000L
     }
 }
