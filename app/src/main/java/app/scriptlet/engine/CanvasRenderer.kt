@@ -14,23 +14,16 @@ import org.json.JSONObject
  * and displayed at the node's dp size by the renderers.
  */
 object CanvasRenderer {
-    private const val SCALE = 2f
-    private const val MAX_DIM = 800
-    // RemoteViews payloads have a hard transaction ceiling (~1MB shared), so a
-    // canvas bitmap must stay well under it: cap the pixel area, not just sides.
-    private const val MAX_PIXELS = 600_000
-
-    fun render(opsJson: String?, widthDp: Int, heightDp: Int): Bitmap? {
+    fun render(
+        opsJson: String?,
+        widthDp: Int,
+        heightDp: Int,
+        maxPixels: Int = MAX_CANVAS_PIXELS,
+    ): Bitmap? {
         if (opsJson.isNullOrBlank()) return null
         val dpW = widthDp.coerceIn(1, 512)
         val dpH = heightDp.coerceIn(1, 512)
-        var w = (dpW * SCALE).toInt().coerceAtMost(MAX_DIM)
-        var h = (dpH * SCALE).toInt().coerceAtMost(MAX_DIM)
-        if (w * h > MAX_PIXELS) {
-            val shrink = kotlin.math.sqrt(MAX_PIXELS.toDouble() / (w * h))
-            w = (w * shrink).toInt().coerceAtLeast(1)
-            h = (h * shrink).toInt().coerceAtLeast(1)
-        }
+        val (w, h) = canvasPixelSize(dpW, dpH, maxPixels)
         return try {
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
@@ -51,7 +44,7 @@ object CanvasRenderer {
         val hex = if (o.has("color") && !o.isNull("color")) o.optString("color") else null
         if (hex.isNullOrBlank()) return null
         return try {
-            android.graphics.Color.parseColor(hex)
+            android.graphics.Color.parseColor(cssHexToAndroid(hex))
         } catch (_: Exception) {
             null
         }
@@ -131,5 +124,34 @@ object CanvasRenderer {
                 canvas.drawText(o.optString("value"), o.optDouble("x").toFloat(), baseline, p)
             }
         }
+    }
+
+    /**
+     * One picture per canvas in the tree. Looked up by the canvas node, so a
+     * second draw of the same screen still finds the same picture. Every
+     * canvas counts toward the shared size limit, even when two are identical.
+     */
+    fun bitmapsFor(root: WidgetNode): Map<WidgetNode, Bitmap> {
+        val nodes = mutableListOf<WidgetNode>()
+        fun walk(n: WidgetNode) {
+            if (n.type == "canvas") nodes += n
+            n.children.forEach(::walk)
+        }
+        walk(root)
+        if (nodes.isEmpty()) return emptyMap()
+        val areas = nodes.map { canvasPixelSize(it.width, it.height).let { (w, h) -> w * h } }
+        val scale = canvasAreaScale(areas.map { it * 4 })
+        val pictures = LinkedHashMap<WidgetNode, Bitmap>()
+        nodes.forEachIndexed { index, node ->
+            if (node in pictures) return@forEachIndexed
+            val cap = if (scale >= 0.999) {
+                MAX_CANVAS_PIXELS
+            } else {
+                (areas[index] * scale * scale).toInt().coerceAtLeast(1)
+            }
+            val bmp = render(node.opsJson, node.width, node.height, cap) ?: return@forEachIndexed
+            pictures[node] = bmp
+        }
+        return pictures
     }
 }

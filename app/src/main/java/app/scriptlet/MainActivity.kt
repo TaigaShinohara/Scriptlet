@@ -45,6 +45,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.animation.AnimatedContent
@@ -87,6 +88,8 @@ import app.scriptlet.data.ScriptStore
 import app.scriptlet.engine.RunResult
 import app.scriptlet.engine.SampleScripts
 import app.scriptlet.engine.ScriptEngine
+import app.scriptlet.engine.existingTemplateId
+import app.scriptlet.engine.scriptWantsAnimation
 import app.scriptlet.ui.Tokens
 import app.scriptlet.ui.WidgetPreview
 import android.content.Intent
@@ -194,11 +197,23 @@ fun scriptSummary(item: ScriptItem): String =
             ?: ""
     }
 
+/** Which home-screen widget a script is pinned onto. */
+internal enum class HomeWidgetKind(
+    val label: String,
+    val detail: String,
+    val receiver: Class<*>,
+) {
+    SMALL("小", "幅の狭いウィジェット", app.scriptlet.widget.ScriptletWidgetSmallReceiver::class.java),
+    STANDARD("標準", "いつもの 4×2", ScriptletWidgetReceiver::class.java),
+    LARGE("大", "幅の広いウィジェット", app.scriptlet.widget.ScriptletWidgetLargeReceiver::class.java),
+    ANIM("アニメ", "ゆらゆら動く専用", app.scriptlet.widget.AnimWidgetReceiver::class.java),
+}
+
 /** Asks the launcher to pin a widget for [scriptId] and binds it via [PinWidgetReceiver] when placed. */
-fun requestPinWidget(context: Context, scriptId: String): Boolean {
+internal fun requestPinWidget(context: Context, scriptId: String, kind: HomeWidgetKind = HomeWidgetKind.STANDARD): Boolean {
     val manager = AppWidgetManager.getInstance(context)
     if (!manager.isRequestPinAppWidgetSupported) return false
-    val provider = ComponentName(context, ScriptletWidgetReceiver::class.java)
+    val provider = ComponentName(context, kind.receiver)
     val extras = Bundle().apply { putString(WidgetConfigActivity.EXTRA_SCRIPT_ID, scriptId) }
     val callbackIntent = Intent(context, app.scriptlet.widget.PinWidgetReceiver::class.java).apply {
         putExtra(WidgetConfigActivity.EXTRA_SCRIPT_ID, scriptId)
@@ -216,6 +231,52 @@ fun requestPinWidget(context: Context, scriptId: String): Boolean {
         flags,
     )
     return manager.requestPinAppWidget(provider, extras, callback)
+}
+
+@Composable
+internal fun PinKindDialog(
+    scriptName: String,
+    code: String,
+    onDismiss: () -> Unit,
+    onConfirm: (HomeWidgetKind) -> Unit,
+) {
+    val kinds = HomeWidgetKind.entries
+    var selected by remember {
+        mutableStateOf(if (scriptWantsAnimation(code)) HomeWidgetKind.ANIM else HomeWidgetKind.STANDARD)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("ホーム画面に追加") },
+        text = {
+            Column {
+                Text("「$scriptName」を、どの大きさで置きますか。")
+                kinds.forEach { kind ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { selected = kind },
+                    ) {
+                        RadioButton(selected = selected == kind, onClick = { selected = kind })
+                        Column {
+                            Text(kind.label, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                kind.detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(selected) }) { Text("追加する") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("やめる") }
+        },
+    )
 }
 
 /**
@@ -326,7 +387,13 @@ private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine, session: Scri
                     prefs.edit().putInt("onboarding_version", 3).apply()
                     onboardingDone = true
                     session.replayOnboarding = false
-                    session.editor = EditorDraft(null, name, code, desc)
+                    val existingId = existingTemplateId(store.scripts.value, name, code)
+                    val existing = existingId?.let { id -> store.scripts.value.firstOrNull { it.id == id } }
+                    session.editor = if (existing != null) {
+                        EditorDraft(existing)
+                    } else {
+                        EditorDraft(null, name, code, desc)
+                    }
                 },
                 onSkip = {
                     prefs.edit().putInt("onboarding_version", 3).apply()
@@ -424,11 +491,35 @@ internal fun ListScreen(store: ScriptStore, onOpen: (String) -> Unit, onNew: (St
         }
     }
     var showChooser by remember { mutableStateOf(false) }
+    var pinItem by remember { mutableStateOf<ScriptItem?>(null) }
     // Action feedback (v0.28.0): pin results, duplicates and deletions
     // answer in a snackbar. The old pinNote was a small standing line
     // in the list flow — easy to miss and it never went away.
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    val pinning = pinItem
+    if (pinning != null) {
+        PinKindDialog(
+            scriptName = pinning.name,
+            code = pinning.code,
+            onDismiss = { pinItem = null },
+            onConfirm = { kind ->
+                pinItem = null
+                val ok = requestPinWidget(context, pinning.id, kind)
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        message = if (ok) {
+                            "ホーム画面への追加を確認してください"
+                        } else {
+                            "この端末のランチャーではアプリからの追加に対応していません"
+                        },
+                        duration = if (ok) SnackbarDuration.Short else SnackbarDuration.Long,
+                    )
+                }
+            },
+        )
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -548,19 +639,7 @@ internal fun ListScreen(store: ScriptStore, onOpen: (String) -> Unit, onNew: (St
                 ScriptCard(
                     item = item,
                     onOpen = { onOpen(item.id) },
-                    onPin = {
-                        val ok = requestPinWidget(context, item.id)
-                        scope.launch {
-                            snackbarHostState.showSnackbar(
-                                message = if (ok) {
-                                    "ホーム画面への追加を確認してください"
-                                } else {
-                                    "この端末のランチャーではアプリからの追加に対応していません"
-                                },
-                                duration = if (ok) SnackbarDuration.Short else SnackbarDuration.Long,
-                            )
-                        }
-                    },
+                    onPin = { pinItem = item },
                     onDuplicate = {
                         val copy = store.create(item.name + " のコピー", item.code, item.desc)
                         refreshWidgetsAsync(context)
@@ -1126,6 +1205,7 @@ internal fun EditorScreen(
     var editorMenu by remember { mutableStateOf(false) }
     var pasteNote by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<RunResult?>(null) }
+    var askPin by remember { mutableStateOf(false) }
     var bigPreview by remember { mutableStateOf<RunResult.Success?>(null) }
     var pendingPaste by remember { mutableStateOf<String?>(null) }
     var deleteConfirm by remember { mutableStateOf(false) }
@@ -1295,11 +1375,21 @@ internal fun EditorScreen(
                     }
                 }
                 OutlinedButton(
-                    onClick = {
+                    onClick = { askPin = true },
+                    modifier = Modifier.weight(1f),
+                ) { Text("ホーム画面に追加") }
+            }
+            if (askPin) {
+                PinKindDialog(
+                    scriptName = name.ifBlank { "無題" },
+                    code = code,
+                    onDismiss = { askPin = false },
+                    onConfirm = { kind ->
+                        askPin = false
                         // Always available, even for a brand-new script: save
                         // first so the config screen can preselect it.
                         val id = if (currentId == null || isDirty()) save() else currentId!!
-                        val pinOk = requestPinWidget(context, id)
+                        val pinOk = requestPinWidget(context, id, kind)
                         scope.launch {
                             snackbarHostState.showSnackbar(
                                 message = if (pinOk) {
@@ -1311,8 +1401,7 @@ internal fun EditorScreen(
                             )
                         }
                     },
-                    modifier = Modifier.weight(1f),
-                ) { Text("ホーム画面に追加") }
+                )
             }
 
             AnimatedContent(

@@ -54,7 +54,9 @@ import app.scriptlet.engine.WidgetNode
 import app.scriptlet.scriptSummary
 import app.scriptlet.ui.Tokens
 import app.scriptlet.ui.WidgetPreview
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Shown when a widget is placed: pick the script and the frame customization for this widget instance. */
 class WidgetConfigActivity : ComponentActivity() {
@@ -116,6 +118,8 @@ class WidgetConfigActivity : ComponentActivity() {
             ?.takeIf { id -> store.scripts.value.any { it.id == id } }
             ?: config.scriptIdFor(appWidgetId)
         val existing = config.optionsFor(appWidgetId)
+        val isAnim = WidgetKinds.providerClassName(this, appWidgetId) ==
+            AnimWidgetReceiver::class.java.name
 
         val bgOptions: List<Pair<String, String?>> = listOf(
             "なし" to null,
@@ -162,12 +166,23 @@ class WidgetConfigActivity : ComponentActivity() {
                     previewTree = null
                     previewNote = if (script == null) null else "プレビュー実行中…"
                     if (script != null) {
-                        when (val r = engine.run(script.id, script.code)) {
-                            is RunResult.Success -> {
-                                previewTree = r.tree
-                                previewNote = null
+                        try {
+                            val r = withTimeoutOrNull(40_000) {
+                                engine.runDetached(script.id, script.code).await()
                             }
-                            is RunResult.Error -> previewNote = "エラー: ${r.message}"
+                            when (r) {
+                                is RunResult.Success -> {
+                                    previewTree = r.tree
+                                    previewNote = null
+                                }
+                                is RunResult.Error -> previewNote = "エラー: ${r.message}"
+                                null -> previewNote =
+                                    "実行が40秒以内に終わりませんでした。通信や処理が詰まっている可能性があります。"
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            previewNote = "エラー: ${e.message}"
                         }
                     }
                 }
@@ -240,6 +255,15 @@ class WidgetConfigActivity : ComponentActivity() {
                         }
 
                         Spacer(Modifier.height(20.dp))
+                        if (isAnim) {
+                            Text("見た目", style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                "アニメはスクリプトの絵をそのまま出します。背景・余白・角丸・文字の大きさは、ここでは変えられません。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        } else {
                         Text("見た目（任意）", style = MaterialTheme.typography.titleLarge)
 
                         @Composable
@@ -265,31 +289,36 @@ class WidgetConfigActivity : ComponentActivity() {
                         chipRow("余白", padOptions, padIdx) { padIdx = it }
                         chipRow("角丸", cornerOptions, cornerIdx) { cornerIdx = it }
                         chipRow("文字の大きさ", scaleOptions, scaleIdx) { scaleIdx = it }
+                        }
                         Spacer(Modifier.height(16.dp))
                     }
 
                     if (selectedId != null) {
                         Spacer(Modifier.height(16.dp))
-                        Text("プレビュー（外枠つき）", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (isAnim) "プレビュー" else "プレビュー（外枠つき）",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
                         Text(
                             "実際の表示と少し異なる場合があります。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(Tokens.SmallSpacing))
-                        val bgHex = bgOptions[bgIdx].second
+                        val bgHex = if (isAnim) null else bgOptions[bgIdx].second
                         val frameColor = bgHex?.let {
                             runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull()
                         }
-                        var frame = Modifier.fillMaxWidth().heightIn(max = 200.dp).clip(RoundedCornerShape(cornerOptions[cornerIdx].second.dp))
+                        val cornerDp = if (isAnim) 0 else cornerOptions[cornerIdx].second
+                        var frame = Modifier.fillMaxWidth().heightIn(max = 200.dp).clip(RoundedCornerShape(cornerDp.dp))
                         if (frameColor != null) frame = frame.background(frameColor)
-                        frame = frame.padding(padOptions[padIdx].second.dp)
+                        frame = frame.padding((if (isAnim) 0 else padOptions[padIdx].second).dp)
                         Box(modifier = frame) {
                             val baseDensity = LocalDensity.current
                             CompositionLocalProvider(
                                 LocalDensity provides Density(
                                     baseDensity.density,
-                                    baseDensity.fontScale * scaleOptions[scaleIdx].second,
+                                    baseDensity.fontScale * (if (isAnim) 1f else scaleOptions[scaleIdx].second),
                                 ),
                             ) {
                                 val tree = previewTree
@@ -325,12 +354,16 @@ class WidgetConfigActivity : ComponentActivity() {
                             config.setConfig(
                                 appWidgetId,
                                 sid,
-                                WidgetOptions(
-                                    bgHex = bgOptions[bgIdx].second,
-                                    paddingDp = padOptions[padIdx].second,
-                                    cornerDp = cornerOptions[cornerIdx].second,
-                                    textScale = scaleOptions[scaleIdx].second,
-                                ),
+                                if (isAnim) {
+                                    WidgetOptions()
+                                } else {
+                                    WidgetOptions(
+                                        bgHex = bgOptions[bgIdx].second,
+                                        paddingDp = padOptions[padIdx].second,
+                                        cornerDp = cornerOptions[cornerIdx].second,
+                                        textScale = scaleOptions[scaleIdx].second,
+                                    )
+                                },
                             )
                             val result = Intent().putExtra(
                                 AppWidgetManager.EXTRA_APPWIDGET_ID,

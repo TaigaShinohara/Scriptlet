@@ -249,9 +249,7 @@ class ScriptEngine(private val store: ScriptStore) : AutoCloseable {
     }
 
     private fun httpGet(url: String): String {
-        require(url.startsWith("https://") || url.startsWith("http://")) {
-            "fetch: http/https のURLだけ使えます"
-        }
+        httpsOnlyRefusal(url)?.let { throw IllegalArgumentException(it) }
         // One automatic retry on a read/connect timeout (far-away free APIs
         // time out transiently), but under ONE overall deadline. The 2026-11-15
         // fix capped this at 16s so a fetch could never outlive the UI's 20s

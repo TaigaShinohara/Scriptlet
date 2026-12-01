@@ -125,16 +125,34 @@ object AnimRenderer {
     fun remoteViews(context: Context, appWidgetId: Int, bitmap: Bitmap): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_anim)
         views.setImageViewBitmap(R.id.anim_image, bitmap)
-        val intent = Intent(context, WidgetConfigActivity::class.java).apply {
-            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        val config = WidgetConfigStore(context)
+        val mapped = config.scriptIdFor(appWidgetId)
+        val scriptReady = mapped != null &&
+            StoreProvider.get(context).scripts.value.any { it.id == mapped }
+        val pending = if (!scriptReady) {
+            val intent = Intent(context, WidgetConfigActivity::class.java).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            PendingIntent.getActivity(
+                context,
+                appWidgetId,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        } else {
+            // A configured animation re-runs, the same way a still widget does.
+            val intent = Intent(context, AnimWidgetReceiver::class.java).apply {
+                action = AnimWidgetReceiver.ACTION_TAP
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+            }
+            PendingIntent.getBroadcast(
+                context,
+                appWidgetId,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
         }
-        val pending = PendingIntent.getActivity(
-            context,
-            appWidgetId,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
         views.setOnClickPendingIntent(R.id.anim_image, pending)
         return views
     }
@@ -178,20 +196,26 @@ object WidgetAnimator {
         AppWidgetManager.getInstance(context)
             .getAppWidgetIds(ComponentName(context, AnimWidgetReceiver::class.java))
 
-    /** Starts the service when at least one animation widget exists. */
-    fun start(context: Context) {
-        if (animWidgetIds(context).isEmpty()) return
-        try {
+    /**
+     * Starts the service when at least one animation widget exists.
+     * False means Android refused the start (common right after a reboot,
+     * until the user opens the app). True means it started, or there was
+     * nothing to animate.
+     */
+    fun start(context: Context): Boolean {
+        if (animWidgetIds(context).isEmpty()) return true
+        return try {
             val intent = Intent(context, AnimService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {
                 context.startService(intent)
             }
+            true
         } catch (_: Exception) {
-            // Background starts are restricted on Android 12+: the service
-            // then starts the next time the app or the config screen is in
-            // the foreground (both call here), so this is a defer, not a loss.
+            // Background starts are restricted on Android 12+. The caller
+            // shows that on the widget; opening the app tries again.
+            false
         }
     }
 
@@ -204,14 +228,32 @@ object WidgetAnimator {
 }
 
 class AnimWidgetReceiver : AppWidgetProvider() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_TAP) {
+            val id = intent.getIntExtra(
+                AppWidgetManager.EXTRA_APPWIDGET_ID,
+                AppWidgetManager.INVALID_APPWIDGET_ID,
+            )
+            if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                onUpdate(context, AppWidgetManager.getInstance(context), intArrayOf(id))
+            }
+            return
+        }
+        super.onReceive(context, intent)
+    }
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             try {
+                val animated = mutableListOf<Int>()
                 ScriptEngine(StoreProvider.get(context)).use { engine ->
                     for (id in appWidgetIds) {
                         when (val outcome = AnimRenderer.renderOnce(context, engine, id, 0, 0)) {
-                            is AnimOutcome.Frame -> AnimRenderer.push(context, id, outcome.bitmap)
+                            is AnimOutcome.Frame -> {
+                                AnimRenderer.push(context, id, outcome.bitmap)
+                                animated += id
+                            }
                             is AnimOutcome.Still -> AnimRenderer.push(context, id, outcome.bitmap)
                             AnimOutcome.Failed -> AnimRenderer.push(
                                 context, id,
@@ -220,11 +262,21 @@ class AnimWidgetReceiver : AppWidgetProvider() {
                         }
                     }
                 }
-                WidgetAnimator.start(context)
+                if (!WidgetAnimator.start(context) && animated.isNotEmpty()) {
+                    val paused = AnimRenderer.placeholder(
+                        context,
+                        "アプリを開くと、アニメが動き出します。",
+                    )
+                    for (id in animated) AnimRenderer.push(context, id, paused)
+                }
             } finally {
                 pending.finish()
             }
         }
+    }
+
+    companion object {
+        const val ACTION_TAP = "app.scriptlet.action.ANIM_TAP"
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {

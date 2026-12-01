@@ -65,6 +65,7 @@
             android:label="@string/widget_label_anim">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="app.scriptlet.action.ANIM_TAP" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

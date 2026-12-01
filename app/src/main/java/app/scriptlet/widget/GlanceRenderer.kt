@@ -28,13 +28,15 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import app.scriptlet.engine.CanvasRenderer
 import app.scriptlet.engine.WidgetNode
+import app.scriptlet.engine.cssHexToAndroid
 import app.scriptlet.ui.Tokens
 
 private fun parseColor(hex: String?): Color? {
     if (hex.isNullOrBlank()) return null
     return try {
-        Color(android.graphics.Color.parseColor(hex))
+        Color(android.graphics.Color.parseColor(cssHexToAndroid(hex)))
     } catch (_: Exception) {
         null
     }
@@ -50,7 +52,8 @@ fun GlanceTree(
     images: Map<String, Bitmap> = emptyMap(),
     textScale: Float = 1f,
 ) {
-    RenderNode(node, parentHorizontal = false, isRoot = true, images = images, textScale = textScale)
+    val canvases = CanvasRenderer.bitmapsFor(node)
+    RenderNode(node, parentHorizontal = false, isRoot = true, images = images, textScale = textScale, canvases = canvases)
 }
 
 @Composable
@@ -60,6 +63,7 @@ private fun RenderNode(
     isRoot: Boolean = false,
     images: Map<String, Bitmap> = emptyMap(),
     textScale: Float = 1f,
+    canvases: Map<WidgetNode, Bitmap>,
 ) {
     when (node.type) {
         "text" -> {
@@ -74,26 +78,27 @@ private fun RenderNode(
             )
             val style = colorProvider(node.color)?.let { baseStyle.copy(color = it) } ?: baseStyle
             val link = node.linkUrl
+            // Center and right only move the glyphs inside the text's own box.
+            // That box is as wide as the words unless it is told to take the row.
+            var textModifier: GlanceModifier = GlanceModifier
+            if (node.align == "center" || node.align == "right") {
+                textModifier = textModifier.fillMaxWidth()
+            }
             if (link != null) {
                 val intent = android.content.Intent(
                     android.content.Intent.ACTION_VIEW,
                     android.net.Uri.parse(link),
                 ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                Text(
-                    text = node.value ?: "",
-                    style = style,
-                    maxLines = 40,
-                    modifier = GlanceModifier.clickable(
-                        androidx.glance.appwidget.action.actionStartActivity(intent),
-                    ),
-                )
-            } else {
-                Text(
-                    text = node.value ?: "",
-                    style = style,
-                    maxLines = 40,
+                textModifier = textModifier.clickable(
+                    androidx.glance.appwidget.action.actionStartActivity(intent),
                 )
             }
+            Text(
+                text = node.value ?: "",
+                style = style,
+                maxLines = 40,
+                modifier = textModifier,
+            )
         }
         "progress" -> {
             androidx.glance.appwidget.LinearProgressIndicator(
@@ -106,7 +111,7 @@ private fun RenderNode(
         "canvas" -> {
             // Rendered directly (no remember): Glance content is rebuilt per update,
             // and unkeyed remember slots in child loops could mix bitmaps between canvases.
-            val bmp = app.scriptlet.engine.CanvasRenderer.render(node.opsJson, node.width, node.height)
+            val bmp = canvases[node]
             if (bmp != null) {
                 Image(
                     provider = ImageProvider(bmp),
@@ -170,7 +175,7 @@ private fun RenderNode(
             )
             if (node.type == "layer") {
                 Box(modifier = m) {
-                    LayerChildren(node.children, images, textScale)
+                    LayerChildren(node.children, images, textScale, canvases)
                 }
                 return
             }
@@ -180,23 +185,23 @@ private fun RenderNode(
                     if (horizontal) {
                         Row(
                             verticalAlignment = node.rowAlignment(),
-                        ) { ChildrenH(node.spacedChildren(), node.rowAlignment(), images, textScale) }
+                        ) { ChildrenH(node.spacedChildren(), node.rowAlignment(), images, textScale, canvases) }
                     } else {
                         Column(
                             horizontalAlignment = node.columnAlignment(),
-                        ) { ChildrenV(node.spacedChildren(), node.columnAlignment(), images, textScale) }
+                        ) { ChildrenV(node.spacedChildren(), node.columnAlignment(), images, textScale, canvases) }
                     }
                 }
             } else if (horizontal) {
                 Row(
                     modifier = m,
                     verticalAlignment = node.rowAlignment(),
-                ) { ChildrenH(node.spacedChildren(), node.rowAlignment(), images, textScale) }
+                ) { ChildrenH(node.spacedChildren(), node.rowAlignment(), images, textScale, canvases) }
             } else {
                 Column(
                     modifier = m,
                     horizontalAlignment = node.columnAlignment(),
-                ) { ChildrenV(node.spacedChildren(), node.columnAlignment(), images, textScale) }
+                ) { ChildrenV(node.spacedChildren(), node.columnAlignment(), images, textScale, canvases) }
             }
         }
     }
@@ -253,13 +258,18 @@ internal fun glanceChildGroups(children: List<WidgetNode>): List<List<WidgetNode
 }
 
 @Composable
-private fun LayerChildren(children: List<WidgetNode>, images: Map<String, Bitmap>, textScale: Float) {
+private fun LayerChildren(
+    children: List<WidgetNode>,
+    images: Map<String, Bitmap>,
+    textScale: Float,
+    canvases: Map<WidgetNode, Bitmap>,
+) {
     for (group in glanceChildGroups(children)) {
         val child = group.singleOrNull()
         if (child != null) {
-            RenderNode(child, parentHorizontal = false, images = images, textScale = textScale)
+            RenderNode(child, parentHorizontal = false, images = images, textScale = textScale, canvases = canvases)
         } else {
-            Box { LayerChildren(group, images, textScale) }
+            Box { LayerChildren(group, images, textScale, canvases) }
         }
     }
 }
@@ -270,16 +280,17 @@ private fun RowScope.ChildrenH(
     alignment: Alignment.Vertical,
     images: Map<String, Bitmap>,
     textScale: Float,
+    canvases: Map<WidgetNode, Bitmap>,
 ) {
     for (group in glanceChildGroups(children)) {
         val child = group.singleOrNull()
         when {
             child?.isFlexibleSpacer() == true -> Spacer(GlanceModifier.defaultWeight())
-            child != null -> RenderNode(child, parentHorizontal = true, images = images, textScale = textScale)
+            child != null -> RenderNode(child, parentHorizontal = true, images = images, textScale = textScale, canvases = canvases)
             else -> {
                 val modifier = if (group.any { it.isFlexibleSpacer() }) GlanceModifier.defaultWeight() else GlanceModifier
                 Row(modifier = modifier, verticalAlignment = alignment) {
-                    ChildrenH(group, alignment, images, textScale)
+                    ChildrenH(group, alignment, images, textScale, canvases)
                 }
             }
         }
@@ -292,16 +303,17 @@ private fun ColumnScope.ChildrenV(
     alignment: Alignment.Horizontal,
     images: Map<String, Bitmap>,
     textScale: Float,
+    canvases: Map<WidgetNode, Bitmap>,
 ) {
     for (group in glanceChildGroups(children)) {
         val child = group.singleOrNull()
         when {
             child?.isFlexibleSpacer() == true -> Spacer(GlanceModifier.defaultWeight())
-            child != null -> RenderNode(child, parentHorizontal = false, images = images, textScale = textScale)
+            child != null -> RenderNode(child, parentHorizontal = false, images = images, textScale = textScale, canvases = canvases)
             else -> {
                 val modifier = if (group.any { it.isFlexibleSpacer() }) GlanceModifier.defaultWeight() else GlanceModifier
                 Column(modifier = modifier, horizontalAlignment = alignment) {
-                    ChildrenV(group, alignment, images, textScale)
+                    ChildrenV(group, alignment, images, textScale, canvases)
                 }
             }
         }
