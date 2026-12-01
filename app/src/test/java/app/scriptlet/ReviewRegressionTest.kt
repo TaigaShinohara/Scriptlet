@@ -17,8 +17,16 @@ import app.scriptlet.engine.canvasPixelSize
 import app.scriptlet.engine.cssHexToAndroid
 import app.scriptlet.engine.existingTemplateId
 import app.scriptlet.engine.fetchAttemptDeadlineNs
+import app.scriptlet.engine.PRIVATE_NET_MESSAGE
+import app.scriptlet.engine.Prelude
 import app.scriptlet.engine.httpsOnlyRefusal
+import app.scriptlet.engine.isBlockedAddress
+import app.scriptlet.engine.privateAddressRefusal
 import app.scriptlet.engine.readCapped
+import app.scriptlet.engine.refusalForFetchTarget
+import app.scriptlet.engine.resolveRedirect
+import app.scriptlet.engine.webLinkOrNull
+import java.net.InetAddress
 import app.scriptlet.engine.scriptTitleFromCode
 import app.scriptlet.engine.scriptWantsAnimation
 import app.scriptlet.engine.storageLimitMessage
@@ -186,6 +194,68 @@ class ReviewRegressionTest {
         val hello = SampleScripts.all[helloIndex]
         val helloItem = ScriptItem("id-hello", hello.first, hello.second + "\n// x", 1L)
         assertNull(existingTemplateId(listOf(helloItem), hello.first, hello.second))
+    }
+
+    @Test
+    fun kaleidoscopeRingUsesTheDocumentedArgumentOrder() {
+        val code = SampleScripts.all[SampleScripts.keys.indexOf("kaleido")].second
+        assertTrue(code.contains("cv.ring(cx,cy,88,2,0,360,\"#00000022\")"))
+        assertFalse(code.contains("cv.ring(cx,cy,88,2,\"#00000022\",0,360)"))
+    }
+
+    @Test
+    fun deletedScriptIsNamedDifferentlyFromAnUnconfiguredWidget() {
+        assertEquals("天気", placedWidgetCaption("id", "天気"))
+        assertEquals("削除されたので選び直してください", placedWidgetCaption("missing", null))
+        assertEquals("未設定（スクリプトが選ばれていません）", placedWidgetCaption(null, null))
+    }
+
+    @Test
+    fun fetchReportsTheRealStatusAndStillThrowsOnHttpErrors() {
+        assertFalse(Prelude.SOURCE.contains("status: 200"))
+        assertTrue(Prelude.SOURCE.contains("ok: status >= 200 && status < 300"))
+        assertTrue(Prelude.SOURCE.contains("error.status = status"))
+        assertTrue(Prelude.SOURCE.contains("throw error"))
+    }
+
+    @Test
+    fun fetchRefusesPrivateAndLoopbackTargets() {
+        assertEquals(PRIVATE_NET_MESSAGE, privateAddressRefusal("https://127.0.0.1/secret"))
+        assertEquals(PRIVATE_NET_MESSAGE, privateAddressRefusal("https://10.1.2.3/a"))
+        assertEquals(PRIVATE_NET_MESSAGE, privateAddressRefusal("https://192.168.0.8/a"))
+        assertEquals(PRIVATE_NET_MESSAGE, privateAddressRefusal("https://172.16.5.5/a"))
+        assertEquals(PRIVATE_NET_MESSAGE, privateAddressRefusal("https://169.254.1.1/a"))
+        assertEquals(PRIVATE_NET_MESSAGE, privateAddressRefusal("https://localhost/a"))
+        assertEquals(PRIVATE_NET_MESSAGE, refusalForFetchTarget("https://[::1]/a"))
+        assertNull(privateAddressRefusal("https://8.8.8.8/"))
+        assertEquals("このアプリでは https だけ使えます", refusalForFetchTarget("http://8.8.8.8/"))
+        assertTrue(isBlockedAddress(InetAddress.getByName("100.64.0.1")))
+        assertTrue(isBlockedAddress(InetAddress.getByName("0.0.0.1")))
+        assertFalse(isBlockedAddress(InetAddress.getByName("1.1.1.1")))
+    }
+
+    @Test
+    fun redirectsAreResolvedAndRechecked() {
+        assertEquals(
+            "https://192.168.1.9/next",
+            resolveRedirect("https://example.com/a", "https://192.168.1.9/next"),
+        )
+        assertEquals(
+            "https://example.com/next",
+            resolveRedirect("https://example.com/dir/a", "/next"),
+        )
+        assertEquals(PRIVATE_NET_MESSAGE, refusalForFetchTarget("https://192.168.1.9/next"))
+        assertNull(resolveRedirect("https://example.com/a", "   "))
+    }
+
+    @Test
+    fun linksOpenOnlyWebAddresses() {
+        assertEquals("https://example.com/a", webLinkOrNull(" https://example.com/a "))
+        assertEquals("http://example.com/a", webLinkOrNull("http://example.com/a"))
+        assertNull(webLinkOrNull("intent://scan/#Intent;end"))
+        assertNull(webLinkOrNull("file:///etc/passwd"))
+        assertNull(webLinkOrNull("javascript:alert(1)"))
+        assertNull(webLinkOrNull(null))
     }
 
     private fun flattenGlanceGroups(nodes: List<WidgetNode>): List<WidgetNode> {

@@ -4008,7 +4008,7 @@ for(let k=0;k<8;k++){
     cv.circle(x,y,s,c);cv.circle(x2,y2,s,c);
   }
 }
-cv.ring(cx,cy,88,2,"#00000022",0,360);
+cv.ring(cx,cy,88,2,0,360,"#00000022");
 const s=widget.addText("今日の万華鏡。明日は別の模様。");s.font=Font.systemFont(10);s.textColor=new Color("#888888");
 Script.setWidget(widget);
 """.trimIndent(),
