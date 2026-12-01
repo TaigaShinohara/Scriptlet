@@ -31,6 +31,7 @@ import androidx.glance.unit.ColorProvider
 import app.scriptlet.engine.CanvasRenderer
 import app.scriptlet.engine.WidgetNode
 import app.scriptlet.engine.cssHexToAndroid
+import app.scriptlet.engine.webLinkOrNull
 import app.scriptlet.ui.Tokens
 
 private fun parseColor(hex: String?): Color? {
@@ -77,7 +78,7 @@ private fun RenderNode(
                 },
             )
             val style = colorProvider(node.color)?.let { baseStyle.copy(color = it) } ?: baseStyle
-            val link = node.linkUrl
+            val link = webLinkOrNull(node.linkUrl)
             // Center and right only move the glyphs inside the text's own box.
             // That box is as wide as the words unless it is told to take the row.
             var textModifier: GlanceModifier = GlanceModifier

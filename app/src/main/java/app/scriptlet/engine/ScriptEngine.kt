@@ -249,7 +249,7 @@ class ScriptEngine(private val store: ScriptStore) : AutoCloseable {
     }
 
     private fun httpGet(url: String): String {
-        httpsOnlyRefusal(url)?.let { throw IllegalArgumentException(it) }
+        refusalForFetchTarget(url)?.let { throw IllegalArgumentException(it) }
         // One automatic retry on a read/connect timeout (far-away free APIs
         // time out transiently), but under ONE overall deadline. The 2026-11-15
         // fix capped this at 16s so a fetch could never outlive the UI's 20s
@@ -266,7 +266,7 @@ class ScriptEngine(private val store: ScriptStore) : AutoCloseable {
             val remainingMs = (deadline - System.nanoTime()) / 1_000_000L
             if (remainingMs < 2_000L) return@repeat
             try {
-                return httpGetOnce(url, remainingMs)
+                return httpGetOnce(url, deadline)
             } catch (e: java.net.SocketTimeoutException) {
                 lastTimeout = e
             }
@@ -274,28 +274,41 @@ class ScriptEngine(private val store: ScriptStore) : AutoCloseable {
         throw lastTimeout ?: java.net.SocketTimeoutException("fetch timed out")
     }
 
-    private fun httpGetOnce(url: String, budgetMs: Long): String {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = minOf(8_000L, budgetMs).toInt()
-        conn.readTimeout = minOf(14_000L, budgetMs).toInt()
-        conn.instanceFollowRedirects = true
-        conn.setRequestProperty("User-Agent", "Scriptlet")
-        try {
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                // Surface HTTP errors as fetch failures so scripts can catch them,
-                // instead of silently returning the error body as if it were data.
-                throw IllegalStateException("HTTP $code")
+    private fun httpGetOnce(startUrl: String, deadlineNs: Long): String {
+        var url = startUrl
+        repeat(MAX_REDIRECTS) {
+            val remainingMs = (deadlineNs - System.nanoTime()) / 1_000_000L
+            if (remainingMs < 2_000L) throw java.net.SocketTimeoutException("fetch timed out")
+            refusalForFetchTarget(url)?.let { throw IllegalArgumentException(it) }
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = minOf(8_000L, remainingMs).toInt()
+            conn.readTimeout = minOf(14_000L, remainingMs).toInt()
+            // Redirects are followed by hand so each next address is checked.
+            conn.instanceFollowRedirects = false
+            conn.setRequestProperty("User-Agent", "Scriptlet")
+            try {
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    url = resolveRedirect(url, conn.getHeaderField("Location"))
+                        ?: throw IllegalStateException("HTTP $code")
+                    return@repeat
+                }
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val body = stream?.use { it.readCapped(MAX_FETCH_BYTES) }?.toString(Charsets.UTF_8) ?: ""
+                // The script reads the real status. A non-success still throws there,
+                // so existing catch blocks keep working, and the status is no longer
+                // reported as 200 for every success.
+                return "$code\n$body"
+            } finally {
+                conn.disconnect()
             }
-            val bytes = conn.inputStream.use { it.readCapped(MAX_FETCH_BYTES) }
-            return bytes.toString(Charsets.UTF_8)
-        } finally {
-            conn.disconnect()
         }
+        throw IllegalStateException("転送が多すぎます")
     }
 
     private companion object {
         const val MAX_FETCH_BYTES = 512 * 1024
+        const val MAX_REDIRECTS = 5
         const val MAX_TREE_JSON_CHARS = 1_000_000
 
         /** A run in flight longer than this is treated as wedged; its slot is recycled for the next run. */

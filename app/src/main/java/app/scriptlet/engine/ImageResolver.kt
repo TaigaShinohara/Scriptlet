@@ -24,24 +24,35 @@ object ImageResolver {
     }
 
     fun fetchUrl(url: String): Bitmap? = try {
-        if (httpsOnlyRefusal(url) != null) return null
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 5_000
-        conn.readTimeout = 8_000
-        conn.instanceFollowRedirects = true
-        conn.setRequestProperty("User-Agent", "Scriptlet")
-        try {
-            if (conn.responseCode !in 200..299) {
-                null
-            } else {
-                // Stream-capped read: an oversized image fails instead of
-                // exhausting memory before the size check runs.
-                val bytes = conn.inputStream.use { it.readCapped(MAX_BYTES) }
-                scaleDown(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+        var current = url
+        var bitmap: Bitmap? = null
+        repeat(5) {
+            if (refusalForFetchTarget(current) != null) return null
+            val conn = URL(current).openConnection() as HttpURLConnection
+            conn.connectTimeout = 5_000
+            conn.readTimeout = 8_000
+            conn.instanceFollowRedirects = false
+            conn.setRequestProperty("User-Agent", "Scriptlet")
+            try {
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    current = resolveRedirect(current, conn.getHeaderField("Location")) ?: return null
+                    return@repeat
+                }
+                bitmap = if (code !in 200..299) {
+                    null
+                } else {
+                    // Stream-capped read: an oversized image fails instead of
+                    // exhausting memory before the size check runs.
+                    val bytes = conn.inputStream.use { it.readCapped(MAX_BYTES) }
+                    scaleDown(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+                }
+                return bitmap
+            } finally {
+                conn.disconnect()
             }
-        } finally {
-            conn.disconnect()
         }
+        null
     } catch (_: Exception) {
         null
     }

@@ -197,6 +197,13 @@ fun scriptSummary(item: ScriptItem): String =
             ?: ""
     }
 
+/** What the placed-widget list says for one home-screen widget. */
+internal fun placedWidgetCaption(mappedId: String?, scriptName: String?): String = when {
+    scriptName != null -> scriptName
+    mappedId != null -> "削除されたので選び直してください"
+    else -> "未設定（スクリプトが選ばれていません）"
+}
+
 /** Which home-screen widget a script is pinned onto. */
 internal enum class HomeWidgetKind(
     val label: String,
@@ -479,15 +486,21 @@ internal fun ListScreen(store: ScriptStore, onOpen: (String) -> Unit, onNew: (St
             // No widget service in this environment (e.g. JVM screenshot
             // tests): the placed-widgets card simply has nothing to list.
             emptyList()
-        } else WidgetKinds.receiverClasses.flatMap { cls ->
-            val kindLabel = when (cls.simpleName) {
-                "ScriptletWidgetSmallReceiver" -> "小"
-                "ScriptletWidgetLargeReceiver" -> "大"
-                else -> "標準"
+        } else {
+            val still = WidgetKinds.receiverClasses.flatMap { cls ->
+                val kindLabel = when (cls.simpleName) {
+                    "ScriptletWidgetSmallReceiver" -> "小"
+                    "ScriptletWidgetLargeReceiver" -> "大"
+                    else -> "標準"
+                }
+                manager.getAppWidgetIds(ComponentName(context, cls)).map { id ->
+                    Triple(id, kindLabel, config.scriptIdFor(id))
+                }
             }
-            manager.getAppWidgetIds(ComponentName(context, cls)).map { id ->
-                Triple(id, kindLabel, config.scriptIdFor(id))
-            }
+            val anim = manager.getAppWidgetIds(
+                ComponentName(context, app.scriptlet.widget.AnimWidgetReceiver::class.java),
+            ).map { id -> Triple(id, "アニメ", config.scriptIdFor(id)) }
+            still + anim
         }
     }
     var showChooser by remember { mutableStateOf(false) }
@@ -589,6 +602,7 @@ internal fun ListScreen(store: ScriptStore, onOpen: (String) -> Unit, onNew: (St
                             )
                             placedWidgets.forEach { (wid, kindLabel, mappedId) ->
                                 val scriptName = scripts.firstOrNull { it.id == mappedId }?.name
+                                val caption = placedWidgetCaption(mappedId, scriptName)
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -600,7 +614,7 @@ internal fun ListScreen(store: ScriptStore, onOpen: (String) -> Unit, onNew: (St
                                             fontWeight = FontWeight.Bold,
                                         )
                                         Text(
-                                            scriptName ?: "未設定（スクリプトが選ばれていません）",
+                                            caption,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = if (scriptName != null) {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -834,7 +848,7 @@ private const val AI_PROMPT = """あなたは「Scriptlet」というAndroidア�
 - widget.addCanvas(幅, 高さ) → Canvas。c.background("#色")、c.rect(x, y, w, h, "#色")、c.circle(x, y, r, "#色")、c.line(x1, y1, x2, y2, "#色", 太さ)、c.text(x, y, "文字", サイズ, "#色")、c.ring(x, y, r, 太さ, 開始角, 描く角度, "#色")（角度は度数）
 - ヘルパー: PieChart(canvas, x, y, r, [[値, "#色"], ...])（値と色のペアの配列） / BarChart(canvas, x, y, w, h, [値...], 最大値, "#色")
 - widget.backgroundColor = new Color("#ffffff") / widget.setPadding(12, 12, 12, 12)
-- const res = await fetch("https://…"); const json = await res.json(); const text = await res.text();
+- const res = await fetch("https://…"); const json = await res.json(); const text = await res.text(); 失敗は例外です。成功したときの status はサーバの番号です
 - Storage.get("キー") / Storage.set("キー", "値") でスクリプトごとに保存できる（文字列のみ）
 - Date、Math、JSON など通常の JavaScript が使える
 
@@ -1075,7 +1089,7 @@ internal fun HelpScreen(onBack: () -> Unit, onReplayOnboarding: () -> Unit) {
 
             sectionHead("🛠", "うまくいかないとき", Tokens.Orange)
             troubleRow("🧭", Tokens.Pink, "エラーは行番号つきで表示されます。その行を見直してみてください。")
-            troubleRow("🔒", Tokens.Sky, "fetch は https のURLだけ使えます。通信が不安定なときは、もう一度実行すると通ることがあります。")
+            troubleRow("🔒", Tokens.Sky, "fetch は https の公開アドレスだけ使えます。自宅の機器や端末の中のアドレスにはつながりません。失敗は例外になり、成功したときの status はサーバの番号です。通信が不安定なときは、もう一度実行すると通ることがあります。")
             troubleRow("⏱", Tokens.Purple, "実行が長く終わらないときは、40秒でいったん区切ってエラーを表示します。詰まった実行は裏側で自動的に切り替わるので、少し待ってからもう一度押してください。")
             troubleRow("🧩", Tokens.Orange, "ウィジェットが「未設定」と出るときは、そのウィジェットをタップすると設定画面が開きます。削除して追加し直す必要はありません。一覧の上の「ホーム画面のウィジェット」からも設定できます。")
 

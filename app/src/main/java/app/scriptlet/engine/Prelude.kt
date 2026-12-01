@@ -8,7 +8,9 @@ package app.scriptlet.engine
  * Conventions for user scripts:
  *  - build a `new ListWidget()`, then call `Script.setWidget(widget)`
  *    (or just declare `const widget = new ListWidget()` and the host picks it up)
- *  - `await fetch(url)` returns { ok, status, text(), json() }
+ *  - `await fetch(url)` returns { ok, status, text(), json() } on success.
+ *    `status` is the server's code. Failure throws, and that error's
+ *    `status` is set for an HTTP error.
  *  - `console.log(...)` goes to the in-app log view
  *  - `Storage.get(key)` / `Storage.set(key, value)` is a small per-script store
  */
@@ -253,13 +255,22 @@ globalThis.console = {
   }
 };
 globalThis.fetch = async function(url) {
-  const body = await __fetchText(String(url));
-  return {
-    ok: true,
-    status: 200,
+  const packed = await __fetchText(String(url));
+  const nl = packed.indexOf("\n");
+  const status = Number(packed.slice(0, nl));
+  const body = packed.slice(nl + 1);
+  const response = {
+    ok: status >= 200 && status < 300,
+    status: status,
     text: async function() { return body; },
     json: async function() { return JSON.parse(body); }
   };
+  if (!response.ok) {
+    const error = new Error("HTTP " + status);
+    error.status = status;
+    throw error;
+  }
+  return response;
 };
 globalThis.Storage = {
   get: function(key) { return __storageGet(String(key)); },

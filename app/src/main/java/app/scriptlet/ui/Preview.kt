@@ -33,6 +33,7 @@ import app.scriptlet.engine.CanvasRenderer
 import app.scriptlet.engine.ImageResolver
 import app.scriptlet.engine.WidgetNode
 import app.scriptlet.engine.cssHexToAndroid
+import app.scriptlet.engine.webLinkOrNull
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -67,7 +68,7 @@ private fun RenderNode(
             val color = parseColor(node.color)
             val context = androidx.compose.ui.platform.LocalContext.current
             var textModifier = modifier
-            val link = node.linkUrl
+            val link = webLinkOrNull(node.linkUrl)
             if (link != null) {
                 textModifier = textModifier.clickable {
                     try {

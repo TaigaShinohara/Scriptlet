@@ -280,6 +280,9 @@ class AnimWidgetReceiver : AppWidgetProvider() {
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        val config = WidgetConfigStore(context)
+        appWidgetIds.forEach { config.remove(it) }
         // Wake a loop that is parked for a dark screen, so it can see that
         // nothing is left and stop. While the screen is on it notices on
         // its own within a tick.
