@@ -28,6 +28,8 @@ import androidx.glance.action.clickable
 import app.scriptlet.data.ScriptItem
 import app.scriptlet.engine.RunResult
 import app.scriptlet.engine.ScriptEngine
+import app.scriptlet.engine.WIDGET_RUN_BUDGET_MS
+import app.scriptlet.engine.WIDGET_SCRIPT_BUDGET_MS
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
@@ -114,12 +116,6 @@ object WidgetKinds {
         }
     }
 }
-
-// 18s: long enough for a slow weather fetch on a real device network
-// (the 12s cap made the widget show a timeout error while the same script
-// succeeded in the editor), short enough that the launcher never gives up
-// on the render — failures degrade to the guarded placeholder instead.
-private const val WIDGET_RUN_BUDGET_MS = 18_000L
 
 /** Everything provideGlance needs, computed before composition starts. */
 private class PreparedWidget(
@@ -264,7 +260,11 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
             try {
                 ScriptEngine(store).use { engine ->
                     withTimeoutOrNull(WIDGET_RUN_BUDGET_MS) {
-                        engine.runDetached(script.id, script.code).await()
+                        engine.runDetached(
+                            script.id,
+                            script.code,
+                            runBudgetMs = WIDGET_SCRIPT_BUDGET_MS,
+                        ).await()
                     }
                 } ?: RunResult.Error(
                     "読み込みが制限時間を超えました。タップで再実行できます",
