@@ -24,7 +24,7 @@ object ImageResolver {
     }
 
     fun fetchUrl(url: String): Bitmap? = try {
-        require(url.startsWith("https://") || url.startsWith("http://"))
+        if (httpsOnlyRefusal(url) != null) return null
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 5_000
         conn.readTimeout = 8_000

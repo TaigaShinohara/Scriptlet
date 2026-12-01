@@ -18,7 +18,9 @@ class WidgetConfigStore(context: Context) {
         prefs.getString("script_$appWidgetId", null)
 
     fun setScript(appWidgetId: Int, scriptId: String) {
-        prefs.edit().putString("script_$appWidgetId", scriptId).apply()
+        // Same durability as setConfig: the pin callback used to queue the
+        // write and return. A process kill in that gap left an unconfigured widget.
+        prefs.edit().putString("script_$appWidgetId", scriptId).commit()
     }
 
     /**

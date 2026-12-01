@@ -171,17 +171,22 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
                 }
             }
             val needsFallbackSurface = script == null || result is RunResult.Error || result !is RunResult.Success
-            if (bgColor != null) {
-                frame = frame.background(androidx.glance.unit.ColorProvider(bgColor))
-                if (options.cornerDp > 0) {
-                    frame = frame.cornerRadius(options.cornerDp.dp)
-                }
-            } else if (needsFallbackSurface) {
+            if (needsFallbackSurface) {
                 // Keep unconfigured/error widgets clearly visible on any wallpaper.
                 frame = frame
                     .background(androidx.glance.unit.ColorProvider(androidx.compose.ui.graphics.Color(0xFFFFFBF7)))
                     .cornerRadius(24.dp)
                     .padding(16.dp)
+            } else {
+                if (bgColor != null) {
+                    frame = frame.background(androidx.glance.unit.ColorProvider(bgColor))
+                }
+                // Corner radius is its own choice. It used to apply only when a
+                // background color was set, so "no background, rounded" matched
+                // the config preview and then came out square on the home screen.
+                if (options.cornerDp > 0) {
+                    frame = frame.cornerRadius(options.cornerDp.dp)
+                }
             }
             if (options.paddingDp > 0) {
                 frame = frame.padding(options.paddingDp.dp)

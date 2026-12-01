@@ -1,18 +1,35 @@
 package app.scriptlet
 
+import app.scriptlet.data.ScriptItem
 import app.scriptlet.engine.FETCH_DEADLINE_MS
+import app.scriptlet.engine.MAX_CANVAS_PIXELS
+import app.scriptlet.engine.MAX_STORAGE_FILE_CHARS
+import app.scriptlet.engine.MAX_STORAGE_SCRIPT_CHARS
+import app.scriptlet.engine.MAX_STORAGE_VALUE_CHARS
+import app.scriptlet.engine.MAX_WIDGET_CANVAS_BYTES
 import app.scriptlet.engine.SCRIPT_RUN_GRACE_MS
+import app.scriptlet.engine.SampleScripts
 import app.scriptlet.engine.WIDGET_RUN_BUDGET_MS
 import app.scriptlet.engine.WIDGET_SCRIPT_BUDGET_MS
 import app.scriptlet.engine.WidgetNode
+import app.scriptlet.engine.canvasAreaScale
+import app.scriptlet.engine.canvasPixelSize
+import app.scriptlet.engine.cssHexToAndroid
+import app.scriptlet.engine.existingTemplateId
 import app.scriptlet.engine.fetchAttemptDeadlineNs
+import app.scriptlet.engine.httpsOnlyRefusal
 import app.scriptlet.engine.readCapped
+import app.scriptlet.engine.scriptTitleFromCode
+import app.scriptlet.engine.scriptWantsAnimation
+import app.scriptlet.engine.storageLimitMessage
 import app.scriptlet.widget.AnimLoopStep
 import app.scriptlet.widget.animLoopStep
 import app.scriptlet.widget.glanceChildGroups
 import java.io.IOException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -93,6 +110,82 @@ class ReviewRegressionTest {
         assertEquals(AnimLoopStep.Render, animLoopStep(screenOn = true, widgetCount = 2))
         assertEquals(AnimLoopStep.CountEmpty, animLoopStep(screenOn = false, widgetCount = 0))
         assertEquals(AnimLoopStep.CountEmpty, animLoopStep(screenOn = true, widgetCount = 0))
+    }
+
+    @Test
+    fun eightDigitCssColorsPutTransparencyFirst() {
+        assertEquals("#2effffff", cssHexToAndroid("#ffffff2e"))
+        assertEquals("#18000000", cssHexToAndroid("#00000018"))
+        assertEquals("#112233", cssHexToAndroid("#112233"))
+        assertEquals("#abc", cssHexToAndroid(" #abc "))
+    }
+
+    @Test
+    fun weatherCanvasesTogetherStayUnderTheBinderBudget() {
+        val sizes = listOf(304 to 76, 304 to 40, 304 to 130)
+        val areas = sizes.map { (w, h) -> canvasPixelSize(w, h).let { it.first * it.second } }
+        val bytes = areas.map { it * 4 }
+        assertTrue(bytes.sum() > MAX_WIDGET_CANVAS_BYTES)
+        val scale = canvasAreaScale(bytes)
+        val fitted = areas.mapIndexed { index, area ->
+            val cap = (area * scale * scale).toInt().coerceAtLeast(1)
+            val (w, h) = canvasPixelSize(sizes[index].first, sizes[index].second, cap)
+            w * h * 4
+        }
+        assertTrue(fitted.sum() <= MAX_WIDGET_CANVAS_BYTES)
+    }
+
+    @Test
+    fun oneCanvasStaysUnderItsOwnCap() {
+        val (w, h) = canvasPixelSize(400, 400)
+        assertTrue(w * h <= MAX_CANVAS_PIXELS)
+        assertTrue(w >= 1 && h >= 1)
+    }
+
+    @Test
+    fun httpAddressesAreRefusedBeforeAnyConnection() {
+        assertNull(httpsOnlyRefusal("https://example.com/a"))
+        assertEquals("このアプリでは https だけ使えます", httpsOnlyRefusal("http://example.com/a"))
+        assertEquals("fetch: https のURLだけ使えます", httpsOnlyRefusal("file:///tmp/x"))
+    }
+
+    @Test
+    fun storageRefusesOversizedValues() {
+        assertNull(storageLimitMessage(10, 10, 10))
+        assertTrue(storageLimitMessage(MAX_STORAGE_VALUE_CHARS + 1, 0, 0)!!.contains("1件"))
+        assertTrue(storageLimitMessage(10, MAX_STORAGE_SCRIPT_CHARS + 1, 0)!!.contains("このスクリプト"))
+        assertTrue(storageLimitMessage(10, 10, MAX_STORAGE_FILE_CHARS + 1)!!.contains("全体"))
+    }
+
+    @Test
+    fun animationScriptsAreRecognizedForThePinChooser() {
+        assertTrue(scriptWantsAnimation("var x = Script.animate(function(){ return null })"))
+        assertTrue(scriptWantsAnimation("Script . animate ("))
+        assertFalse(scriptWantsAnimation("var animate = 1"))
+    }
+
+    @Test
+    fun recoveredScriptTitleComesFromTheFirstComment() {
+        assertEquals(
+            "東京の天気",
+            scriptTitleFromCode("// プリセット: 東京の天気\nfunction x(){}", "abcdef012345"),
+        )
+        assertEquals("abcdef01", scriptTitleFromCode("function x(){}", "abcdef012345"))
+    }
+
+    @Test
+    fun onboardingOpensTheSeededTemplateInsteadOfACopy() {
+        val weatherIndex = SampleScripts.keys.indexOf("showcase-weather")
+        val weather = SampleScripts.all[weatherIndex]
+        val seeded = ScriptItem("id-weather", weather.first, weather.second, 1L)
+        assertEquals("id-weather", existingTemplateId(listOf(seeded), "別名", weather.second))
+        val upgraded = seeded.copy(code = weather.second + "\n// upgraded")
+        assertEquals("id-weather", existingTemplateId(listOf(upgraded), weather.first, weather.second))
+        assertNull(existingTemplateId(emptyList(), weather.first, weather.second))
+        val helloIndex = SampleScripts.keys.indexOf("hello")
+        val hello = SampleScripts.all[helloIndex]
+        val helloItem = ScriptItem("id-hello", hello.first, hello.second + "\n// x", 1L)
+        assertNull(existingTemplateId(listOf(helloItem), hello.first, hello.second))
     }
 
     private fun flattenGlanceGroups(nodes: List<WidgetNode>): List<WidgetNode> {

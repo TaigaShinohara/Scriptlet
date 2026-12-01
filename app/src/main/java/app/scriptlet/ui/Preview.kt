@@ -29,8 +29,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.scriptlet.engine.CanvasRenderer
 import app.scriptlet.engine.ImageResolver
 import app.scriptlet.engine.WidgetNode
+import app.scriptlet.engine.cssHexToAndroid
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -41,7 +43,7 @@ internal val LocalCanvasDispatcher = compositionLocalOf<CoroutineDispatcher> { D
 fun parseColor(hex: String?): Color {
     if (hex.isNullOrBlank()) return Color.Unspecified
     return try {
-        Color(android.graphics.Color.parseColor(hex))
+        Color(android.graphics.Color.parseColor(cssHexToAndroid(hex)))
     } catch (_: Exception) {
         Color.Unspecified
     }
@@ -49,11 +51,17 @@ fun parseColor(hex: String?): Color {
 
 @Composable
 fun WidgetPreview(node: WidgetNode, modifier: Modifier = Modifier) {
-    RenderNode(node, modifier, parentHorizontal = false)
+    val canvases = remember(node) { CanvasRenderer.bitmapsFor(node) }
+    RenderNode(node, modifier, parentHorizontal = false, canvases = canvases)
 }
 
 @Composable
-private fun RenderNode(node: WidgetNode, modifier: Modifier, parentHorizontal: Boolean) {
+private fun RenderNode(
+    node: WidgetNode,
+    modifier: Modifier,
+    parentHorizontal: Boolean,
+    canvases: Map<WidgetNode, Bitmap>,
+) {
     when (node.type) {
         "text" -> {
             val color = parseColor(node.color)
@@ -87,7 +95,11 @@ private fun RenderNode(node: WidgetNode, modifier: Modifier, parentHorizontal: B
                     "right" -> TextAlign.Right
                     else -> TextAlign.Left
                 },
-                modifier = textModifier,
+                modifier = if (node.align == "center" || node.align == "right") {
+                    textModifier.fillMaxWidth()
+                } else {
+                    textModifier
+                },
             )
         }
         "progress" -> {
@@ -101,13 +113,7 @@ private fun RenderNode(node: WidgetNode, modifier: Modifier, parentHorizontal: B
             )
         }
         "canvas" -> {
-            val dispatcher = LocalCanvasDispatcher.current
-            var bmp by remember(node.opsJson, node.width, node.height) { mutableStateOf<Bitmap?>(null) }
-            androidx.compose.runtime.LaunchedEffect(node.opsJson, node.width, node.height) {
-                bmp = withContext(dispatcher) {
-                    app.scriptlet.engine.CanvasRenderer.render(node.opsJson, node.width, node.height)
-                }
-            }
+            val bmp = canvases[node]
             val b = bmp
             if (b != null) {
                 Image(
@@ -134,7 +140,7 @@ private fun RenderNode(node: WidgetNode, modifier: Modifier, parentHorizontal: B
             )
             Box(modifier = m) {
                 node.children.forEach { child ->
-                    RenderNode(child, Modifier, parentHorizontal = false)
+                    RenderNode(child, Modifier, parentHorizontal = false, canvases = canvases)
                 }
             }
         }
@@ -200,7 +206,7 @@ private fun RenderNode(node: WidgetNode, modifier: Modifier, parentHorizontal: B
                         if (child.type == "spacer" && child.length < 0) {
                             Spacer(Modifier.weight(1f))
                         } else {
-                            RenderNode(child, Modifier, parentHorizontal = true)
+                            RenderNode(child, Modifier, parentHorizontal = true, canvases = canvases)
                         }
                     }
                 }
@@ -218,7 +224,7 @@ private fun RenderNode(node: WidgetNode, modifier: Modifier, parentHorizontal: B
                         if (child.type == "spacer" && child.length < 0) {
                             Spacer(Modifier.weight(1f))
                         } else {
-                            RenderNode(child, Modifier, parentHorizontal = false)
+                            RenderNode(child, Modifier, parentHorizontal = false, canvases = canvases)
                         }
                     }
                 }

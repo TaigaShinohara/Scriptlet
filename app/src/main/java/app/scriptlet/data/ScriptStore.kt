@@ -127,10 +127,18 @@ class ScriptStore internal constructor(context: Context, private val newId: () -
                     )
                 }
             } catch (e: Exception) {
-                // A corrupt index must not crash every launch: keep it for forensics, start empty.
+                // Keep the broken file, then rebuild the list from the script
+                // files that are still on disk. Saving the rebuilt list means
+                // the next "create" cannot overwrite those scripts with a
+                // one-item index. An empty rebuild is not written back.
                 runCatching {
                     val backup = File(dir, "index.json.broken")
                     indexFile.copyTo(backup, overwrite = true)
+                }
+                val recovered = recoverScriptFiles()
+                if (recovered.isNotEmpty()) {
+                    items += recovered
+                    saveIndex(recovered)
                 }
             }
         }
@@ -222,17 +230,41 @@ class ScriptStore internal constructor(context: Context, private val newId: () -
     fun kvSet(scriptId: String, key: String, value: String) {
         // A detached widget run may finish after its script was deleted.
         if (scriptId != ONBOARDING_TRIAL_SCRIPT_ID && _scripts.value.none { it.id == scriptId }) return
+        val all = loadKv()
+        val per = all.optJSONObject(scriptId) ?: JSONObject().also { all.put(scriptId, it) }
+        val previous = if (per.has(key)) per.optString(key) else ""
+        val scriptChars = jsonTextLength(per) - previous.length + value.length
+        val fileChars = jsonTextLength(all) - previous.length + value.length
+        val limit = app.scriptlet.engine.storageLimitMessage(value.length, scriptChars, fileChars)
+        if (limit != null) throw IllegalArgumentException(limit)
         try {
-            val all = loadKv()
-            val per = all.optJSONObject(scriptId) ?: JSONObject().also { all.put(scriptId, it) }
             per.put(key, value)
             writeAtomic(kvFile, all.toString())
             kvCache = all
         } catch (e: Exception) {
-            // Storage is best-effort: a failed write must not fail the script run.
+            // A failed disk write must not fail the script run. A size
+            // refusal is thrown above, before this point.
             kvCache = null
         }
     }
+
+    private fun recoverScriptFiles(): List<ScriptItem> {
+        val files = dir.listFiles() ?: return emptyList()
+        return files.mapNotNull { file ->
+            if (!file.isFile || !file.name.endsWith(".js")) return@mapNotNull null
+            val id = file.name.removeSuffix(".js")
+            if (id.isBlank()) return@mapNotNull null
+            val code = runCatching { file.readText() }.getOrNull() ?: return@mapNotNull null
+            ScriptItem(
+                id = id,
+                name = app.scriptlet.engine.scriptTitleFromCode(code, id),
+                code = code,
+                updatedAt = file.lastModified(),
+            )
+        }
+    }
+
+    private fun jsonTextLength(value: JSONObject): Int = value.toString().length
 
     /**
      * Writes via a temp file + fsync + rename, so a kill or power loss mid-write
