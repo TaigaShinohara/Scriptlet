@@ -683,9 +683,27 @@ try {
   }
   widget.addSpacer(8);
 
+  // 同じ地震の速報・続報（発生時刻が同じ）を1件にまとめる。listは新しい順
   const items = [];
+  const byTime = {};
   for (const q of list) {
-    if (q && q.earthquake && q.earthquake.hypocenter) items.push(q);
+    const e = q && q.earthquake;
+    if (!e || !e.hypocenter) continue;
+    const h = e.hypocenter;
+    const m = byTime[e.time];
+    if (!m) {
+      byTime[e.time] = { earthquake: {
+        time: e.time, maxScale: e.maxScale, domesticTsunami: e.domesticTsunami,
+        hypocenter: { name: h.name, magnitude: h.magnitude, depth: h.depth }
+      } };
+      items.push(byTime[e.time]);
+      continue;
+    }
+    const t = m.earthquake;
+    if (e.maxScale > t.maxScale) t.maxScale = e.maxScale;
+    if (!t.hypocenter.name) t.hypocenter.name = h.name;
+    if (!(t.hypocenter.magnitude >= 0)) t.hypocenter.magnitude = h.magnitude;
+    if (!(t.hypocenter.depth >= 0)) t.hypocenter.depth = h.depth;
   }
   if (items.length === 0) throw new Error("データが空です");
 
@@ -712,8 +730,10 @@ try {
   const meta = side.addText(when + " ・ " + mag + " ・ " + depth);
   meta.font = Font.systemFont(11);
   meta.textColor = new Color("#9ca3af");
-  if (q0.domesticTsunami && q0.domesticTsunami !== "None") {
-    const ts = side.addText("⚠ 津波情報あり");
+  // 警告は注意報・警報だけ。調査中はそう書き、心配なしの区分は出さない
+  const tsunami = { Watch: "⚠ 津波情報あり", Warning: "⚠ 津波情報あり", Checking: "津波は調査中" }[q0.domesticTsunami];
+  if (tsunami) {
+    const ts = side.addText(tsunami);
     ts.font = Font.boldSystemFont(11);
     ts.textColor = new Color("#ffab7a");
   }
@@ -1939,13 +1959,13 @@ try {
   const pages = d.query.pages;
   const key = Object.keys(pages)[0];
   const text = pages[key].extract || "";
-  const start = text.indexOf("できごと");
-  if (start < 0) throw new Error("no section");
+  // 「== できごと ==」から次の大見出しまで（=== の小見出しは中に含める）
   const sectionLines = [];
-  let pastHeader = false;
-  text.slice(start).split("\n").forEach(function (l) {
-    if (/==\s*$/.test(l)) { if (pastHeader) pastHeader = "done"; else pastHeader = true; return; }
-    if (pastHeader === true) sectionLines.push(l);
+  let inSection = false;
+  text.split("\n").forEach(function (l) {
+    const heading = l.match(/^==(?!=)\s*(.*?)\s*==\s*$/);
+    if (heading) { inSection = heading[1] === "できごと"; return; }
+    if (inSection) sectionLines.push(l);
   });
   const lines = sectionLines.filter(function (l) { return /^\d{3,4}年/.test(l); });
   if (!lines.length) throw new Error("empty");
@@ -2223,7 +2243,7 @@ const HOLIDAYS = [
   ["2026-09-21", "敬老の日"], ["2026-09-22", "国民の休日"], ["2026-09-23", "秋分の日"],
   ["2026-10-12", "スポーツの日"], ["2026-11-03", "文化の日"], ["2026-11-23", "勤労感謝の日"],
   ["2027-01-01", "元日"], ["2027-01-11", "成人の日"], ["2027-02-11", "建国記念の日"],
-  ["2027-02-23", "天皇誕生日"], ["2027-03-20", "春分の日"], ["2027-04-29", "昭和の日"],
+  ["2027-02-23", "天皇誕生日"], ["2027-03-21", "春分の日"], ["2027-03-22", "振替休日"], ["2027-04-29", "昭和の日"],
   ["2027-05-03", "憲法記念日"], ["2027-05-04", "みどりの日"], ["2027-05-05", "こどもの日"],
   ["2027-07-19", "海の日"], ["2027-08-11", "山の日"], ["2027-09-20", "敬老の日"],
   ["2027-09-23", "秋分の日"], ["2027-10-11", "スポーツの日"], ["2027-11-03", "文化の日"],
@@ -4196,13 +4216,17 @@ try{
   const now=new Date();
   const todayStr=now.getFullYear()+"/"+("0"+(now.getMonth()+1)).slice(-2)+"/"+("0"+now.getDate()).slice(-2);
   const scaleName=function(s){return {10:"1",20:"2",30:"3",40:"4",45:"5弱",50:"5強",55:"6弱",60:"6強",70:"7"}[s]||"-";};
-  let count=0,maxS=0,latest="";
+  // 同じ地震の速報・続報は発生時刻が同じなので、時刻ごとに1回と数える
+  const seen={};let count=0,maxS=0,latestTime="",latest="";
   for(const q of data){
-    const eq=q.earthquake;if(!eq||!eq.time)continue;
-    if(eq.time.indexOf(todayStr)===0){count++;if(eq.maxScale>maxS){maxS=eq.maxScale;}if(!latest)latest=eq.hypocenter.name;}
+    const eq=q.earthquake;if(!eq||!eq.time||eq.time.indexOf(todayStr)!==0)continue;
+    if(!seen[eq.time]){seen[eq.time]=true;count++;}
+    if(eq.maxScale>maxS){maxS=eq.maxScale;}
+    if(eq.time>latestTime){latestTime=eq.time;latest="";}
+    if(eq.time===latestTime&&!latest&&eq.hypocenter)latest=eq.hypocenter.name;
   }
   const b=widget.addText(count+" 回");b.font=Font.boldSystemFont(30);
-  const s=widget.addText(count>0?("最大震度 "+scaleName(maxS)+"／直近 "+latest):"今日はまだ観測がありません");s.font=Font.systemFont(11);s.textColor=new Color("#888888");
+  const s=widget.addText(count>0?("最大震度 "+scaleName(maxS)+"／直近 "+(latest||"震源調査中")):"今日はまだ観測がありません");s.font=Font.systemFont(11);s.textColor=new Color("#888888");
 }catch(e){
   const b=widget.addText("取得できませんでした");b.font=Font.systemFont(14);
 }

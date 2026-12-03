@@ -371,6 +371,9 @@ private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine, session: Scri
         session.showMySet -> AppScreen.Page.MySet
         else -> AppScreen.Page.Feed
     }
+    // Without these the system back leaves the app from Help and My set.
+    BackHandler(enabled = screen == AppScreen.Page.Help) { session.showHelp = false }
+    BackHandler(enabled = screen == AppScreen.Page.MySet) { session.showMySet = false }
     AnimatedContent(
         targetState = screen,
         transitionSpec = {
@@ -1272,6 +1275,21 @@ internal fun EditorScreen(
         onBack()
     }
     BackHandler(enabled = active) { backWithSave() }
+
+    // The draft lives only in memory. Save it whenever the editor leaves the
+    // screen, so a process kill while the user is in another app loses nothing.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, draft, active) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && active && isDirty()) {
+                // A script deleted elsewhere must not come back.
+                val id = currentId
+                if (id == null || store.scripts.value.any { it.id == id }) save()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },

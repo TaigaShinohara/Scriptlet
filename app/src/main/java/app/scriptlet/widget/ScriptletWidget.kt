@@ -88,9 +88,23 @@ object WidgetKinds {
 
     @android.annotation.SuppressLint("RestrictedApi")
     suspend fun requestRefresh(context: Context, appWidgetId: Int) {
+        // The animation widget is not a Glance widget: updating it through
+        // Glance would overwrite its frame view. Its receiver renders it and
+        // starts the frame service.
+        if (isAnimProvider(providerClassName(context, appWidgetId))) {
+            context.sendBroadcast(
+                android.content.Intent(context, AnimWidgetReceiver::class.java)
+                    .setAction(AnimWidgetReceiver.ACTION_TAP)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId),
+            )
+            return
+        }
         invalidate(intArrayOf(appWidgetId))
         widgetFor(context, appWidgetId).update(context, AppWidgetId(appWidgetId))
     }
+
+    internal fun isAnimProvider(className: String?): Boolean =
+        className == AnimWidgetReceiver::class.java.name
 
     val receiverClasses: List<Class<out BaseScriptletWidgetReceiver>> = listOf(
         ScriptletWidgetSmallReceiver::class.java,
