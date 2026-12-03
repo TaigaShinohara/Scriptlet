@@ -31,6 +31,8 @@ import app.scriptlet.engine.scriptTitleFromCode
 import app.scriptlet.engine.scriptWantsAnimation
 import app.scriptlet.engine.storageLimitMessage
 import app.scriptlet.widget.AnimLoopStep
+import app.scriptlet.widget.AnimWidgetReceiver
+import app.scriptlet.widget.WidgetKinds
 import app.scriptlet.widget.animLoopStep
 import app.scriptlet.widget.glanceChildGroups
 import java.io.IOException
@@ -43,6 +45,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReviewRegressionTest {
+    @Test
+    fun onlyTheAnimationProviderLeavesTheGlanceUpdatePath() {
+        assertTrue(WidgetKinds.isAnimProvider(AnimWidgetReceiver::class.java.name))
+        WidgetKinds.receiverClasses.forEach { assertFalse(WidgetKinds.isAnimProvider(it.name)) }
+        assertFalse(WidgetKinds.isAnimProvider(null))
+    }
+
     @Test
     fun readsFullResponseAtLimit() {
         val bytes = ByteArray(10_000) { it.toByte() }
