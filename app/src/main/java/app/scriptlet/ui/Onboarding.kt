@@ -719,13 +719,8 @@ private fun TrialPage(
                                 // outcome — a stalled or failed run must never
                                 // leave this button dead.
                                 val r = try {
-                                    kotlinx.coroutines.withTimeoutOrNull(20_000) {
-                                        val (_, code) = SampleScripts.all[sampleIdx]
-                                        // Detached: awaiting a child of this
-                                        // scope would trap the timeout itself
-                                        // if the run stalls in native code.
-                                        engine.runDetached(ONBOARDING_TRIAL_SCRIPT_ID, code).await()
-                                    } ?: RunResult.Error(
+                                    val (_, code) = SampleScripts.all[sampleIdx]
+                                    engine.runWithin(20_000, ONBOARDING_TRIAL_SCRIPT_ID, code) ?: RunResult.Error(
                                         "実行が20秒以内に終わりませんでした。もう一度試してください。",
                                         null, emptyList(),
                                     )

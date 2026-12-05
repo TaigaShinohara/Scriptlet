@@ -1,7 +1,30 @@
 # 署名キー（SIGNING）
 
-- 署名キーはプロジェクト内の `.local/scriptlet.keystore` に置き、debug / release の両方に使う（`app/build.gradle.kts` の `persistent` signing config、パスワード等は `.local/signing.properties`）。
-- `.local/` は .gitignore 対象。キーストアとパスワードをリポジトリにコミットしない。
-- 背景: 以前はビルドマシンのデフォルト debug キーストア（ホーム配下）で署名していたため、マシンが入れ替わるたびにキーストアが再生成され、APKの署名証明書が毎回変わっていた（v0.10.0 / v0.13.0 / v0.16.5 で全て別証明書だったことを実測）。署名が変わると端末側で上書きインストールできず、再インストールしたアプリは停止状態になりウィジェットプロバイダが動かず、ピッカーで「ウィジェットを追加できませんでした」になった。
-- v0.17.0 でこの方式に移行。移行直後の1回だけ、端末側はアンインストール→再インストールが必要（アプリ内データは消える）。以後は署名が不変なので上書き更新できる。
-- キーストアを失うと二度と同じ署名で出せなくなる。`.local/` のバックアップは本人の管理下に置くこと。
+- このアプリ専用の鍵を debug / release の両方に使う。他のアプリやTemplateの鍵は使わない。
+- 手元の配置: `.local/scriptlet.keystore` と `.local/signing.properties`（`.gitignore` 対象。コミットしない）。
+- 正本の控え: 1Password の `Developer` 保管庫「scriptlet / Android署名 / 現役」。
+- 証明書SHA-256: `b9ed9c181b3d2cb9d9b5674391d907d8f890ee43ce33771f13361a6da2581ba7`
+- 鍵が無い、または指紋が違う場合、Gradle はビルドを拒否する（`app/build.gradle.kts`）。
+- Play で配布する場合は Play App Signing を使う予定で、この鍵はアップロード鍵になる。
+
+## 別のマシンや worktree で復元する
+
+秘密値は表示・記録しない。
+
+```bash
+mkdir -p .local
+op read "op://Developer/<項目ID>/keystore" --out-file .local/scriptlet.keystore
+```
+
+項目名に `/` を含み参照に使えないため、`<項目ID>` は `op item list --vault Developer` で調べて置き換える。続けて設定ファイルを作る。
+
+```bash
+umask 077
+printf 'storePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$(op read "op://Developer/<項目ID>/credential")" "$(op read "op://Developer/<項目ID>/keyAlias")" "$(op read "op://Developer/<項目ID>/credential")" > .local/signing.properties
+```
+
+## 経緯
+
+- ビルドマシン既定の debug 鍵はマシンごとに再生成され、上書き更新できなくなったため、v0.17.0 で `.local/` の固定鍵に移行した。
+- その固定鍵は手元で見つからず、直近のAPKは Android Debug 鍵で署名されていたため、2026-12-06 に現在の専用鍵を作成した。
+- 以前の署名のアプリが入っている端末は上書き更新できない。一度だけアンインストールが必要（アプリ内データは消える）。

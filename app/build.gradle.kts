@@ -1,3 +1,5 @@
+import java.security.KeyStore
+import java.security.MessageDigest
 import java.util.Properties
 
 plugins {
@@ -7,18 +9,26 @@ plugins {
     id("app.cash.paparazzi")
 }
 
-// Persistent signing key: the default debug keystore lives in the build
-// machine's home directory and is silently regenerated whenever that machine
-// is replaced, which changed the APK signature on every batch (updates then
-// refuse to install, and reinstalled apps come back in the stopped state
-// where widget providers cannot run). The key now lives in the project's
-// .local/ (gitignored, never committed) so the signature is stable forever.
-val signingPropsFile = rootProject.file(".local/signing.properties")
-val signingProps = Properties().apply {
-    if (signingPropsFile.exists()) signingPropsFile.inputStream().use { load(it) }
+// Dedicated signing key for this app only. It lives in .local/ (gitignored) with
+// a copy in 1Password; the build refuses to run with any other certificate.
+// See docs/SIGNING.md.
+val keyRoot = rootProject.projectDir
+val keystoreFile = keyRoot.resolve(".local/scriptlet.keystore")
+val propsFile = keyRoot.resolve(".local/signing.properties")
+if (!keystoreFile.isFile || !propsFile.isFile) {
+    throw GradleException("Refusing to build: signing key not found. Restore it from 1Password.")
 }
-val hasPersistentSigning = signingPropsFile.exists() &&
-    rootProject.file(".local/scriptlet.keystore").exists()
+val signingProps = Properties().apply { propsFile.inputStream().use { load(it) } }
+val expectedCertSha256 = "b9ed9c181b3d2cb9d9b5674391d907d8f890ee43ce33771f13361a6da2581ba7"
+val actualCertSha256 = KeyStore.getInstance("PKCS12").run {
+    keystoreFile.inputStream().use { load(it, signingProps.getProperty("storePassword").toCharArray()) }
+    val cert = getCertificate(signingProps.getProperty("keyAlias"))
+        ?: throw GradleException("Refusing to build: signing key alias not found.")
+    MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString("") { "%02x".format(it) }
+}
+if (actualCertSha256 != expectedCertSha256) {
+    throw GradleException("Refusing to build: signing certificate is $actualCertSha256, expected $expectedCertSha256.")
+}
 
 android {
     namespace = "app.scriptlet"
@@ -34,23 +44,21 @@ android {
     }
 
     signingConfigs {
-        if (hasPersistentSigning) {
-            create("persistent") {
-                storeFile = rootProject.file(".local/scriptlet.keystore")
-                storePassword = signingProps.getProperty("storePassword")
-                keyAlias = signingProps.getProperty("keyAlias")
-                keyPassword = signingProps.getProperty("keyPassword")
-            }
+        create("persistent") {
+            storeFile = keystoreFile
+            storePassword = signingProps.getProperty("storePassword")
+            keyAlias = signingProps.getProperty("keyAlias")
+            keyPassword = signingProps.getProperty("keyPassword")
         }
     }
 
     buildTypes {
         debug {
-            if (hasPersistentSigning) signingConfig = signingConfigs.getByName("persistent")
+            signingConfig = signingConfigs.getByName("persistent")
         }
         release {
             isMinifyEnabled = false
-            if (hasPersistentSigning) signingConfig = signingConfigs.getByName("persistent")
+            signingConfig = signingConfigs.getByName("persistent")
         }
     }
     compileOptions {
@@ -99,4 +107,6 @@ dependencies {
     // screens off-device so layout collapse / clipping is caught before
     // delivery. Goldens live in app/src/test/snapshots.
     testImplementation("app.cash.paparazzi:paparazzi:1.3.5")
+    // The android.jar stub has no working org.json for plain JVM tests.
+    testImplementation("org.json:json:20240303")
 }
