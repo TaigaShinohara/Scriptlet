@@ -348,7 +348,7 @@ object SampleScripts {
         "fortune-cookie" to listOf("🎲 お遊び"),
         "lucky" to listOf("🎲 お遊び"),
         "monster-egg" to listOf("🎲 お遊び"),
-        "tide" to listOf("📡 実データ"),
+        "tide" to listOf("🕐 時計と暦"),
         "quake-count" to listOf("📡 実データ"),
         "era" to listOf("🕐 時計と暦"),
         "seconds-today" to listOf("🕐 時計と暦"),
@@ -437,7 +437,7 @@ async function loadWeather() {
     try {
       const d = JSON.parse(raw);
       // Caches written by older versions lack the new fields; treat as a miss.
-      if (d.hourly && d.hourly.precipitation_probability && d.daily && d.daily.uv_index_max) {
+      if (d.hourly && d.hourly.precipitation_probability && d.daily && d.daily.time && d.daily.uv_index_max) {
         cached = { d: d, cachedAt: Number(Storage.get("wx_cache_at") || 0), stale: false };
       }
     } catch (e) { /* broken cache: ignore and fetch */ }
@@ -453,6 +453,24 @@ async function loadWeather() {
     if (cached) { cached.stale = true; return cached; }
     throw e;
   }
+}
+
+// A cache from an earlier day starts at that day. Drop the past days so that
+// index 0 is today again; the old "current" reading is replaced by today's
+// hourly forecast, and readings that have no forecast are left out.
+function alignToToday(d, nowMs) {
+  const jst = new Date(nowMs + 9 * 3600000);
+  const today = jst.toISOString().slice(0, 10);
+  const from = d.daily.time.indexOf(today);
+  if (from === 0) return false;
+  if (from < 0) throw new Error("保存済みの予報が古いため表示できません");
+  Object.keys(d.daily).forEach(function (k) { d.daily[k] = d.daily[k].slice(from); });
+  Object.keys(d.hourly).forEach(function (k) { d.hourly[k] = d.hourly[k].slice(from * 24); });
+  d.current = {
+    temperature_2m: d.hourly.temperature_2m[jst.getUTCHours()],
+    weather_code: d.daily.weather_code[0]
+  };
+  return true;
 }
 
 const now = new Date();
@@ -483,9 +501,12 @@ head.addSpacer();
 try {
   const loaded = await loadWeather();
   const d = loaded.d;
+  const forecastOnly = alignToToday(d, Date.now());
+  const savedAt = new Date(loaded.cachedAt);
+  const savedDay = savedAt.toDateString() === now.toDateString() ? "" : (savedAt.getMonth() + 1) + "/" + savedAt.getDate() + " ";
   const upd = head.addText(
     loaded.cachedAt > 0
-      ? "前回 " + pad2(new Date(loaded.cachedAt).getHours()) + ":" + pad2(new Date(loaded.cachedAt).getMinutes())
+      ? "前回 " + savedDay + pad2(savedAt.getHours()) + ":" + pad2(savedAt.getMinutes())
       : "更新 " + pad2(now.getHours()) + ":" + pad2(now.getMinutes())
   );
   upd.font = Font.systemFont(10);
@@ -506,7 +527,7 @@ try {
   lab.font = Font.systemFont(14);
   lab.textColor = new Color(pal.sub);
   const feel = big.addText(
-    "  体感 " + Math.round(d.current.apparent_temperature) + "° ／ " +
+    (forecastOnly ? "  予報 " : "  体感 " + Math.round(d.current.apparent_temperature) + "° ／ ") +
     Math.round(d.daily.temperature_2m_max[0]) + "°-" + Math.round(d.daily.temperature_2m_min[0]) + "°"
   );
   feel.font = Font.systemFont(11);
@@ -570,16 +591,19 @@ try {
   // ---- Detail line: humidity / wind / pressure / UV ----
   const dir = DIRS[Math.round((d.current.wind_direction_10m || 0) / 22.5) % 16];
   const det = widget.addText(
-    "💧湿度 " + d.current.relative_humidity_2m + "%　🌬️風 " + dir + " " + Math.round(d.current.wind_speed_10m) + "km/h" +
-    "　🧭気圧 " + Math.round(d.current.pressure_msl) + "hPa　☀️UV " + uvLabel(d.daily.uv_index_max[0])
+    (forecastOnly ? "" :
+      "💧湿度 " + d.current.relative_humidity_2m + "%　🌬️風 " + dir + " " + Math.round(d.current.wind_speed_10m) + "km/h" +
+      "　🧭気圧 " + Math.round(d.current.pressure_msl) + "hPa　") +
+    "☀️UV " + uvLabel(d.daily.uv_index_max[0])
   );
   det.font = Font.systemFont(11);
   det.textColor = new Color(pal.sub);
 
   // ---- Canvas 3: 7-day forecast with temperature range bars ----
   widget.addSpacer(8);
+  const dayCount = Math.min(7, d.daily.time.length);
   let wMin = Infinity, wMax = -Infinity;
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < dayCount; i++) {
     wMin = Math.min(wMin, d.daily.temperature_2m_min[i]);
     wMax = Math.max(wMax, d.daily.temperature_2m_max[i]);
   }
@@ -588,7 +612,7 @@ try {
   const WD = ["日", "月", "火", "水", "木", "金", "土"];
   const barL = 128, barR = 262;
   const bx = function (t) { return barL + (barR - barL) * ((t - wMin) / (wMax - wMin)); };
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < dayCount; i++) {
     const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
     const y = 4 + i * 18;
     if (i === 0) {
@@ -1800,7 +1824,7 @@ cv.ring(C, C, 11, 1.4, 0, 360, "#b45309");
 planets.forEach(function (p) {
   const ang = ((p[4] + 360 * days / p[1]) % 360) * Math.PI / 180;
   cv.ring(C, C, p[2], 0.7, 0, 360, "#26314d");
-  const x = C + Math.cos(ang) * p[2], y = C + Math.sin(ang) * p[2];
+  const x = C + Math.cos(ang) * p[2], y = C - Math.sin(ang) * p[2];
   cv.circle(x, y, p[0] === "地球" ? 4.4 : 3.4, p[3]);
 });
 widget.addSpacer(6);
@@ -3273,8 +3297,7 @@ const PAYDAY = 25;
 const now = new Date();
 const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
 let next = new Date(y, m, PAYDAY);
-if (d > PAYDAY || (d === PAYDAY && now.getHours() >= 12)) next = new Date(y, m + 1, PAYDAY);
-if (d === PAYDAY && now.getHours() < 12) next = new Date(y, m, PAYDAY);
+if (d > PAYDAY) next = new Date(y, m + 1, PAYDAY);
 const days = Math.round((new Date(next.getFullYear(), next.getMonth(), next.getDate()) - new Date(y, m, d)) / 86400000);
 const widget = new ListWidget();
 widget.backgroundColor = new Color("#132117");
@@ -4108,16 +4131,19 @@ const s=widget.addText("今日 "+done+" / "+TIMES.length+" 回ぶん過ぎまし
 Script.setWidget(widget);
 """.trimIndent(),
         "🪴 水やりリズム" to """
-// 🪴 水やりリズム（最終水やり日は LAST を書き換え）
-const LAST="2026-11-20"; // 最後に水をあげた日
+// 🪴 水やりリズム（水をあげた日は LAST に "2026-01-01" の形で。空なら初回実行日）
+const LAST="";            // 最後に水をあげた日
 const EVERY=4;           // 何日おきか
 const now=new Date();
-const last=new Date(LAST+"T00:00:00");
+const todayText=now.getFullYear()+"-"+("0"+(now.getMonth()+1)).slice(-2)+"-"+("0"+now.getDate()).slice(-2);
+let since=LAST||Storage.get("plant_last");
+if(!since){since=todayText;Storage.set("plant_last",since);}
+const last=new Date(since+"T00:00:00");
 const days=Math.floor((now-last)/86400000);
 const rest=EVERY-(days%EVERY);
 const widget=new ListWidget();widget.setPadding(12,14,12,14);
 const t=widget.addText("🪴 水やりリズム");t.font=Font.boldSystemFont(14);t.textColor=new Color("#2e7d32");
-const b=widget.addText(days%EVERY===0?"今日が水やりの日！":("つぎの水やりまで "+rest+" 日"));b.font=Font.boldSystemFont(19);
+const b=widget.addText(days>0&&days%EVERY===0?"今日が水やりの日！":("つぎの水やりまで "+rest+" 日"));b.font=Font.boldSystemFont(19);
 widget.addProgress(Math.min(1,(days%EVERY)/EVERY),"#43aa8b","#00000018");
 const s=widget.addText("前回から "+days+" 日。水をあげたら LAST を今日に書き換えてね");s.font=Font.systemFont(10);s.textColor=new Color("#888888");
 Script.setWidget(widget);
@@ -4179,10 +4205,13 @@ Script.setWidget(widget);
 """.trimIndent(),
         "🥚 モンスターの卵" to """
 // 🥚 モンスターの卵（孵化まであと少し）
-const START="2026-11-25"; // 卵を置いた日
+const START="";           // 卵を置いた日（"2026-01-01" の形。空なら初回実行日）
 const HATCH=14;           // 孵化までの日数
 const now=new Date();
-const start=new Date(START+"T00:00:00");
+const todayText=now.getFullYear()+"-"+("0"+(now.getMonth()+1)).slice(-2)+"-"+("0"+now.getDate()).slice(-2);
+let since=START||Storage.get("egg_start");
+if(!since){since=todayText;Storage.set("egg_start",since);}
+const start=new Date(since+"T00:00:00");
 const days=Math.floor((now-start)/86400000);
 const left=Math.max(0,HATCH-days);
 const widget=new ListWidget();widget.setPadding(12,14,12,14);
@@ -4349,10 +4378,10 @@ Script.setWidget(widget);
         "📅 期限レーダー" to """
 // 📅 期限レーダー（下の ITEMS を書き換えて使う）
 const ITEMS=[
- {title:"ポイント失効", date:"2026-12-05", kind:"ポイント", repeat:"none"},
+ {title:"ポイント失効", date:"2026-12-05", kind:"ポイント", repeat:"yearly"},
  {title:"サブスク更新", date:"2026-12-25", kind:"サブスク", repeat:"monthly", amount:1743},
  {title:"年会費の確認", date:"2027-03-15", kind:"支払い", repeat:"yearly"},
- {title:"免許更新", date:"2027-06-10", kind:"手続き", repeat:"none"}
+ {title:"保険の更新", date:"2027-06-10", kind:"手続き", repeat:"yearly"}
 ];
 const DAY = 86400000;
 function parseD(s) {
