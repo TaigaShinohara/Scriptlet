@@ -1,11 +1,13 @@
 package app.scriptlet.widget
 
+import android.Manifest
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -64,6 +66,52 @@ class WidgetConfigActivity : ComponentActivity() {
     private val engineInstance = lazy { ScriptEngine(store) }
     private val engine by engineInstance
 
+    /** Non-null while the permission dialog is up: the value of wasConfigured at save time. */
+    private var pendingWasConfigured: Boolean? = null
+
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val wasConfigured = pendingWasConfigured ?: return@registerForActivityResult
+            pendingWasConfigured = null
+            // The activity may have been recreated behind the dialog, and
+            // onCreate resets the result to CANCELED.
+            setResult(
+                Activity.RESULT_OK,
+                Intent().putExtra(
+                    AppWidgetManager.EXTRA_APPWIDGET_ID,
+                    intent.getIntExtra(
+                        AppWidgetManager.EXTRA_APPWIDGET_ID,
+                        AppWidgetManager.INVALID_APPWIDGET_ID,
+                    ),
+                ),
+            )
+            if (granted) WidgetAnimator.start(this)
+            leave(wasConfigured)
+        }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingWasConfigured?.let { outState.putBoolean(STATE_PENDING, it) }
+    }
+
+    /** Closes after a decision; a newly added widget goes to the home screen. */
+    private fun leave(wasConfigured: Boolean) {
+        if (!wasConfigured) {
+            // Adding: jump to the home screen so
+            // the placed widget is right there.
+            try {
+                startActivity(
+                    Intent(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_HOME)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            } catch (e: Exception) {
+                // No launcher to go to: just close.
+            }
+        }
+        finish()
+    }
+
     override fun onDestroy() {
         if (engineInstance.isInitialized()) engine.close()
         super.onDestroy()
@@ -91,6 +139,7 @@ class WidgetConfigActivity : ComponentActivity() {
     companion object {
         /** Extra carrying the script id when the widget was pinned from inside the app. */
         const val EXTRA_SCRIPT_ID = "script_id"
+        private const val STATE_PENDING = "pending_was_configured"
     }
 
     @OptIn(ExperimentalLayoutApi::class)
@@ -100,6 +149,10 @@ class WidgetConfigActivity : ComponentActivity() {
             AppWidgetManager.EXTRA_APPWIDGET_ID,
             AppWidgetManager.INVALID_APPWIDGET_ID,
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+
+        if (savedInstanceState?.containsKey(STATE_PENDING) == true) {
+            pendingWasConfigured = savedInstanceState.getBoolean(STATE_PENDING)
+        }
 
         // If the user backs out, the widget must not be added.
         setResult(Activity.RESULT_CANCELED)
@@ -377,20 +430,12 @@ class WidgetConfigActivity : ComponentActivity() {
                                     // The mapping is saved; the periodic
                                     // update will still pick it up.
                                 }
-                                if (!wasConfigured) {
-                                    // Adding: jump to the home screen so
-                                    // the placed widget is right there.
-                                    try {
-                                        startActivity(
-                                            Intent(Intent.ACTION_MAIN)
-                                                .addCategory(Intent.CATEGORY_HOME)
-                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                        )
-                                    } catch (e: Exception) {
-                                        // No launcher to go to: just close.
-                                    }
+                                if (isAnim && needsNotificationPermission()) {
+                                    pendingWasConfigured = wasConfigured
+                                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    leave(wasConfigured)
                                 }
-                                finish()
                             }
                         },
                         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),

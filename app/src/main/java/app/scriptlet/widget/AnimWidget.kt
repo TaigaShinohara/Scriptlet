@@ -309,15 +309,7 @@ class AnimService : Service() {
 
     private var screenWaiter: CancellableContinuation<Unit>? = null
 
-    private class WidgetState {
-        var frame: Int = 0
-        var startUptime: Long = 0
-        var intervalMs: Long = 200
-        var nextDueUptime: Long = 0
-        var lastStill: Bitmap? = null
-    }
-
-    private val states = mutableMapOf<Int, WidgetState>()
+    private val states = AnimStates()
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -326,16 +318,10 @@ class AnimService : Service() {
                     synchronized(screenLock) { screenOn = false }
                 }
                 Intent.ACTION_SCREEN_ON -> {
-                    val now = SystemClock.uptimeMillis()
-                    synchronized(screenLock) {
-                        screenOn = true
-                        // Restart each widget's clock so elapsedMs does not jump
-                        // by the whole screen-off duration on the next frame.
-                        states.values.forEach {
-                            it.startUptime = now - it.frame * it.intervalMs
-                            it.nextDueUptime = now
-                        }
-                    }
+                    // This runs on the main thread: ask, and let the loop
+                    // restart the clocks itself.
+                    states.requestResume()
+                    synchronized(screenLock) { screenOn = true }
                     wakeScreenWaiter()
                 }
             }
@@ -403,6 +389,9 @@ class AnimService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // Post again on every start: a notification posted before the user
+        // allowed notifications only appears once it is re-posted.
+        startForegroundWithNotification()
         if (loopJob?.isActive != true) {
             loopJob = scope.launch { loop() }
         }
@@ -474,15 +463,16 @@ class AnimService : Service() {
                     // Dark screen: suspend until it turns on (or the last widget
                     // is removed). A 100ms poll here would wake the CPU all night.
                     emptyTicks = 0
-                    states.keys.retainAll(ids.toSet())
+                    states.retain(ids.toList())
                     awaitScreenOn()
                 }
                 AnimLoopStep.Render -> {
                     emptyTicks = 0
-                    states.keys.retainAll(ids.toSet())
+                    states.retain(ids.toList())
                     val now = SystemClock.uptimeMillis()
+                    states.applyResume(now)
                     for (id in ids) {
-                        val state = states.getOrPut(id) { WidgetState() }
+                        val state = states.get(id)
                         if (now < state.nextDueUptime) continue
                         if (state.startUptime == 0L) state.startUptime = now
                         val elapsed = now - state.startUptime
