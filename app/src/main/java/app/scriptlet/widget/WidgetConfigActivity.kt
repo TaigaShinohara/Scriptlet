@@ -56,7 +56,6 @@ import app.scriptlet.ui.Tokens
 import app.scriptlet.ui.WidgetPreview
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** Shown when a widget is placed: pick the script and the frame customization for this widget instance. */
 class WidgetConfigActivity : ComponentActivity() {
@@ -167,9 +166,7 @@ class WidgetConfigActivity : ComponentActivity() {
                     previewNote = if (script == null) null else "プレビュー実行中…"
                     if (script != null) {
                         try {
-                            val r = withTimeoutOrNull(40_000) {
-                                engine.runDetached(script.id, script.code).await()
-                            }
+                            val r = engine.runWithin(40_000, script.id, script.code)
                             when (r) {
                                 is RunResult.Success -> {
                                     previewTree = r.tree

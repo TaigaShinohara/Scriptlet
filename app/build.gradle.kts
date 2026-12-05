@@ -99,4 +99,6 @@ dependencies {
     // screens off-device so layout collapse / clipping is caught before
     // delivery. Goldens live in app/src/test/snapshots.
     testImplementation("app.cash.paparazzi:paparazzi:1.3.5")
+    // The android.jar stub has no working org.json for plain JVM tests.
+    testImplementation("org.json:json:20240303")
 }

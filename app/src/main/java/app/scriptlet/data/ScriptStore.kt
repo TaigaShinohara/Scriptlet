@@ -172,7 +172,7 @@ class ScriptStore internal constructor(context: Context, private val newId: () -
         reload()
         val items = _scripts.value
         val item = items.firstOrNull { it.id == id } ?: return null
-        val storage = loadKv().optJSONObject(id)?.toString()
+        val storage = loadKv()?.optJSONObject(id)?.toString()
         saveIndex(items.filterNot { it.id == id })
         File(dir, "$id.js").delete()
         if (storage != null) {
@@ -196,7 +196,7 @@ class ScriptStore internal constructor(context: Context, private val newId: () -
     }
 
     private fun replaceScriptStorage(id: String, storage: String?) {
-        val current = loadKv()
+        val current = loadKv() ?: return
         if (storage == null && !current.has(id)) return
         val next = JSONObject(current.toString())
         if (storage == null) next.remove(id) else next.put(id, JSONObject(storage))
@@ -205,21 +205,13 @@ class ScriptStore internal constructor(context: Context, private val newId: () -
     }
 
     // ---- per-script key-value storage (JS Storage API) ----
-    private fun loadKv(): JSONObject {
-        kvCache?.let { return it }
-        val parsed = try {
-            if (kvFile.exists()) JSONObject(kvFile.readText()) else JSONObject()
-        } catch (e: Exception) {
-            JSONObject()
-        }
-        kvCache = parsed
-        return parsed
-    }
+    private fun loadKv(): JSONObject? =
+        kvCache ?: loadKvFile(kvFile).also { kvCache = it }
 
     @Synchronized
     fun kvGet(scriptId: String, key: String): String? {
         return try {
-            val per = loadKv().optJSONObject(scriptId) ?: return null
+            val per = loadKv()?.optJSONObject(scriptId) ?: return null
             if (per.has(key)) per.getString(key) else null
         } catch (e: Exception) {
             null
@@ -230,7 +222,8 @@ class ScriptStore internal constructor(context: Context, private val newId: () -
     fun kvSet(scriptId: String, key: String, value: String) {
         // A detached widget run may finish after its script was deleted.
         if (scriptId != ONBOARDING_TRIAL_SCRIPT_ID && _scripts.value.none { it.id == scriptId }) return
-        val all = loadKv()
+        // An unreadable file is left alone; the run itself still succeeds.
+        val all = loadKv() ?: return
         val per = all.optJSONObject(scriptId) ?: JSONObject().also { all.put(scriptId, it) }
         val previous = if (per.has(key)) per.optString(key) else ""
         val scriptChars = jsonTextLength(per) - previous.length + value.length
