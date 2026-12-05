@@ -374,6 +374,9 @@ private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine, session: Scri
     // Without these the system back leaves the app from Help and My set.
     BackHandler(enabled = screen == AppScreen.Page.Help) { session.showHelp = false }
     BackHandler(enabled = screen == AppScreen.Page.MySet) { session.showMySet = false }
+    // A replay started from Help closes on back. The onboarding's own handler
+    // is registered later, so it takes the earlier pages first.
+    BackHandler(enabled = session.replayOnboarding) { session.replayOnboarding = false }
     AnimatedContent(
         targetState = screen,
         transitionSpec = {
