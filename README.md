@@ -35,3 +35,9 @@ gradle assembleDebug
 ## ライセンス
 
 MIT License
+
+## 署名
+
+専用の鍵で署名する。鍵は1Passwordの「scriptlet / Android署名 / 現役」にあり、手元に無いとビルドできない。
+証明書SHA-256: `b9ed9c181b3d2cb9d9b5674391d907d8f890ee43ce33771f13361a6da2581ba7`
+復元手順は [docs/SIGNING.md](docs/SIGNING.md)。
