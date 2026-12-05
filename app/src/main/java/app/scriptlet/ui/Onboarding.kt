@@ -3,6 +3,7 @@ package app.scriptlet.ui
 import android.os.Build
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -304,6 +305,11 @@ fun OnboardingScreen(
             delay(700)
             if (!exited && pagerState.currentPage == fromPage) goTo(toPage)
         }
+    }
+
+    // System back returns one page. On the first page it is left to the host.
+    BackHandler(enabled = !exited && pagerState.currentPage > 0) {
+        goTo(pagerState.currentPage - 1)
     }
 
     fun leaveToList() {

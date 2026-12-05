@@ -18,7 +18,7 @@ object ImageResolver {
 
     fun decodeBase64(data: String): Bitmap? = try {
         val bytes = Base64.decode(data, Base64.DEFAULT)
-        if (bytes.size > MAX_BYTES) null else scaleDown(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+        if (bytes.size > MAX_BYTES) null else decodeSampled(bytes)
     } catch (_: Exception) {
         null
     }
@@ -45,7 +45,7 @@ object ImageResolver {
                     // Stream-capped read: an oversized image fails instead of
                     // exhausting memory before the size check runs.
                     val bytes = conn.inputStream.use { it.readCapped(MAX_BYTES) }
-                    scaleDown(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+                    decodeSampled(bytes)
                 }
                 return bitmap
             } finally {
@@ -55,6 +55,27 @@ object ImageResolver {
         null
     } catch (_: Exception) {
         null
+    }
+
+    /**
+     * Power-of-two shrink applied while decoding. A small file can hold a huge
+     * picture, and decoding it at full size runs out of memory.
+     */
+    internal fun sampleSizeFor(width: Int, height: Int): Int {
+        val longest = maxOf(width, height)
+        var sample = 1
+        while (longest / sample > MAX_DIM * 2) sample *= 2
+        return sample
+    }
+
+    /** Reads the size first, then decodes no larger than needed. */
+    private fun decodeSampled(bytes: ByteArray): Bitmap? {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        if (options.outWidth <= 0 || options.outHeight <= 0) return null
+        options.inSampleSize = sampleSizeFor(options.outWidth, options.outHeight)
+        options.inJustDecodeBounds = false
+        return scaleDown(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options))
     }
 
     private fun scaleDown(bmp: Bitmap?): Bitmap? {

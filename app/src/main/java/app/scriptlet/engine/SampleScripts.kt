@@ -3691,9 +3691,9 @@ const now = new Date();
 const seedNum = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
 const idx = Math.floor(mulberry32(seedNum * 83)() * 3);
 const HANDS = [
-  { emoji: "✊", name: "グー", win: "✌ チョキ", lose: "✋ パー" },
-  { emoji: "✌", name: "チョキ", win: "✋ パー", lose: "✊ グー" },
-  { emoji: "✋", name: "パー", win: "✊ グー", lose: "✌ チョキ" },
+  { emoji: "✊", name: "グー", win: "✋ パー", lose: "✌ チョキ" },
+  { emoji: "✌", name: "チョキ", win: "✊ グー", lose: "✋ パー" },
+  { emoji: "✋", name: "パー", win: "✌ チョキ", lose: "✊ グー" },
 ];
 const h = HANDS[idx];
 const widget = new ListWidget();

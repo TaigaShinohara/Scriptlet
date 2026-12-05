@@ -2,6 +2,7 @@ package app.scriptlet
 
 import app.scriptlet.data.ScriptItem
 import app.scriptlet.engine.FETCH_DEADLINE_MS
+import app.scriptlet.engine.ImageResolver
 import app.scriptlet.engine.MAX_CANVAS_PIXELS
 import app.scriptlet.engine.MAX_STORAGE_FILE_CHARS
 import app.scriptlet.engine.MAX_STORAGE_SCRIPT_CHARS
@@ -45,6 +46,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReviewRegressionTest {
+    @Test
+    fun hugeImagesAreShrunkWhileDecoding() {
+        assertEquals(1, ImageResolver.sampleSizeFor(512, 100))
+        assertEquals(2, ImageResolver.sampleSizeFor(513, 513))
+        assertEquals(64, ImageResolver.sampleSizeFor(30_000, 30_000))
+    }
+
+    @Test
+    fun rockPaperScissorsAdviceNamesTheRightHands() {
+        val code = SampleScripts.all[SampleScripts.keys.indexOf("janken")].second
+        assertTrue(code.contains("""name: "グー", win: "✋ パー", lose: "✌ チョキ""""))
+        assertTrue(code.contains("""name: "チョキ", win: "✊ グー", lose: "✋ パー""""))
+        assertTrue(code.contains("""name: "パー", win: "✌ チョキ", lose: "✊ グー""""))
+    }
+
     @Test
     fun onlyTheAnimationProviderLeavesTheGlanceUpdatePath() {
         assertTrue(WidgetKinds.isAnimProvider(AnimWidgetReceiver::class.java.name))
