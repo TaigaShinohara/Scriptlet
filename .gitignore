@@ -30,3 +30,6 @@ local.properties
 
 # ScriptStore data written by JVM screenshot tests (test-run debris)
 /app/scripts/
+
+# Memory dumps from local JVM runs (may contain secrets; never commit)
+*.hprof
