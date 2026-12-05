@@ -1375,13 +1375,7 @@ internal fun EditorScreen(
                         // stalls must surface as an error, never a dead button.
                         scope.launch {
                             try {
-                                result = kotlinx.coroutines.withTimeoutOrNull(40_000) {
-                                    // Detached (engine-owned job): a plain
-                                    // child call would trap this timeout if
-                                    // the run stalls in native code, and the
-                                    // button would never recover.
-                                    engine.runDetached(id, code).await()
-                                } ?: RunResult.Error(
+                                result = engine.runWithin(40_000, id, code) ?: RunResult.Error(
                                     "実行が40秒以内に終わりませんでした。通信や処理が詰まっている可能性があります。もう一度押してください。",
                                     null, emptyList(),
                                 )

@@ -17,7 +17,6 @@ package app.scriptlet.engine
 object Prelude {
     const val SOURCE = """
 globalThis.__widgetTree = null;
-globalThis.__logs = [];
 
 class Color {
   constructor(hex) { this.hex = hex; }
@@ -250,7 +249,6 @@ globalThis.console = {
       const a = arguments[i];
       parts.push(typeof a === 'object' ? JSON.stringify(a) : String(a));
     }
-    globalThis.__logs.push(parts.join(' '));
     __log(parts.join(' '));
   }
 };

@@ -7,6 +7,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.action.ActionParameters
@@ -19,6 +20,7 @@ import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.layout.Alignment
 import androidx.glance.layout.padding
 import androidx.glance.layout.Box
 import androidx.glance.layout.fillMaxSize
@@ -30,6 +32,7 @@ import app.scriptlet.engine.RunResult
 import app.scriptlet.engine.ScriptEngine
 import app.scriptlet.engine.WIDGET_RUN_BUDGET_MS
 import app.scriptlet.engine.WIDGET_SCRIPT_BUDGET_MS
+import app.scriptlet.engine.WidgetNode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
@@ -39,7 +42,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** Tap on the widget re-runs its script. */
 class RefreshAction : ActionCallback {
@@ -138,7 +140,12 @@ private class PreparedWidget(
     val result: RunResult?,
     val images: Map<String, android.graphics.Bitmap>,
     val options: WidgetOptions,
+    /** [result] is an earlier success shown because this run failed. */
+    val stale: Boolean = false,
 )
+
+private fun lastGoodStore(context: Context) =
+    LastGoodStore(java.io.File(context.filesDir, "widget-last"))
 
 abstract class BaseScriptletWidget : GlanceAppWidget() {
 
@@ -156,7 +163,8 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
             launch {
                 WidgetKinds.refreshVersions.map { it[appWidgetId] }.distinctUntilChanged().collect { version ->
                     if (version != null && version != versionAtStart) {
-                        render.value = prepareSafely(context, appWidgetId)
+                        // A failed preparation keeps what is already shown.
+                        prepareSafely(context, appWidgetId)?.let { render.value = it }
                     }
                 }
             }
@@ -226,8 +234,24 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
             )
             Box(modifier = tapAction) {
                 when {
-                    script != null && result is RunResult.Success ->
+                    script != null && result is RunResult.Success -> {
                         GlanceTree(result.tree, prepared.images, textScale = options.textScale)
+                        if (prepared.stale) {
+                            Box(
+                                modifier = GlanceModifier.fillMaxSize().padding(4.dp),
+                                contentAlignment = Alignment.BottomEnd,
+                            ) {
+                                Text(
+                                    "⚠ 更新失敗",
+                                    style = fallbackStyle.copy(fontSize = 10.sp),
+                                    modifier = GlanceModifier
+                                        .background(androidx.glance.unit.ColorProvider(androidx.compose.ui.graphics.Color(0xFFFFFBF7)))
+                                        .cornerRadius(6.dp)
+                                        .padding(horizontal = 4.dp),
+                                )
+                            }
+                        }
+                    }
                     script != null && result is RunResult.Error -> Text(
                         text = "エラー: ${result.message}" +
                             (result.line?.let { "（${it}行目）" } ?: ""),
@@ -278,13 +302,12 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
             // timed-out detached run is still waiting on network or native code.
             try {
                 ScriptEngine(store).use { engine ->
-                    withTimeoutOrNull(WIDGET_RUN_BUDGET_MS) {
-                        engine.runDetached(
-                            script.id,
-                            script.code,
-                            runBudgetMs = WIDGET_SCRIPT_BUDGET_MS,
-                        ).await()
-                    }
+                    engine.runWithin(
+                        WIDGET_RUN_BUDGET_MS,
+                        script.id,
+                        script.code,
+                        runBudgetMs = WIDGET_SCRIPT_BUDGET_MS,
+                    )
                 } ?: RunResult.Error(
                     "読み込みが制限時間を超えました。タップで再実行できます",
                     null,
@@ -299,9 +322,26 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
             null
         }
 
-        val images = if (result is RunResult.Success) {
+        var shown = result
+        var stale = false
+        if (appWidgetId != null && script != null) {
+            val lastGood = lastGoodStore(context)
+            if (result is RunResult.Success) {
+                lastGood.save(appWidgetId, script.id, script.code, result.treeJson)
+            } else {
+                val previous = lastGood.load(appWidgetId, script.id, script.code)?.let { json ->
+                    runCatching { WidgetNode.fromJson(json) }.getOrNull()
+                }
+                if (previous != null) {
+                    shown = RunResult.Success(previous, emptyList())
+                    stale = true
+                }
+            }
+        }
+
+        val images = if (shown is RunResult.Success) {
             try {
-                app.scriptlet.engine.ImageResolver.resolveAll(result.tree)
+                app.scriptlet.engine.ImageResolver.resolveAll(shown.tree)
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -312,7 +352,7 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
         }
 
         val options = appWidgetId?.let { config.optionsFor(it) } ?: WidgetOptions()
-        return PreparedWidget(script, mappedId, result, images, options)
+        return PreparedWidget(script, mappedId, shown, images, options, stale)
     }
 }
 
@@ -344,7 +384,11 @@ abstract class BaseScriptletWidgetReceiver : GlanceAppWidgetReceiver() {
         super.onDeleted(context, appWidgetIds)
         WidgetKinds.forget(appWidgetIds)
         val config = WidgetConfigStore(context)
-        appWidgetIds.forEach { config.remove(it) }
+        val lastGood = lastGoodStore(context)
+        appWidgetIds.forEach {
+            config.remove(it)
+            lastGood.remove(it)
+        }
     }
 }
 

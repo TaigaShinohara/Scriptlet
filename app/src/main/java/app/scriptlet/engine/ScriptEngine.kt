@@ -8,20 +8,15 @@ import com.dokar.quickjs.binding.asyncFunction
 import com.dokar.quickjs.binding.function
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.InputStream
-import java.util.concurrent.Executors
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.Collections
 
 sealed interface RunResult {
     data class Success(
@@ -29,6 +24,8 @@ sealed interface RunResult {
         val logs: List<String>,
         /** Set when the script declared Script.animate({fps}); null for still scripts. */
         val animationFps: Int? = null,
+        /** The tree as the script produced it, for keeping the last good display. */
+        val treeJson: String = "",
     ) : RunResult
     data class Error(val message: String, val line: Int?, val logs: List<String>) : RunResult
 }
@@ -52,122 +49,63 @@ internal fun InputStream.readCapped(maxBytes: Int): ByteArray {
 @OptIn(ExperimentalQuickJsApi::class)
 class ScriptEngine(private val store: ScriptStore) : AutoCloseable {
 
-    // Runs are serialized per "slot" (one mutex + one dedicated thread).
-    // QuickJS is a native runtime, and a run can stall inside a native call
-    // without ever returning. Because coroutine timeouts are cooperative,
-    // such a stall also trapped the caller's withTimeoutOrNull — it waits
-    // for the stalled child to unwind — so the preview button stayed dead
-    // forever (reported on the editor in v0.10.1 and again on the
-    // onboarding trial in v0.15.0, despite the single-thread serialization).
-    // Layered defences:
-    //  1. runDetached(): UI callers await a Deferred owned by the engine,
-    //     so their timeout fires on time instead of awaiting the stall.
-    //  2. A watchdog: a run still in flight after WEDGE_MS poisons its
-    //     slot; the slot is swapped for a fresh one so the NEXT run starts
-    //     clean instead of queueing behind the stalled run forever. The
-    //     stalled run keeps its daemon thread and is simply abandoned.
-    private class Slot {
-        val mutex = Mutex()
-        val dispatcher = Executors.newSingleThreadExecutor { r ->
-            Thread(r, "scriptlet-js").apply { isDaemon = true }
-        }.asCoroutineDispatcher()
-    }
-
-    private var slot = Slot()
-    private var closed = false
-    private val watchdog = Executors.newSingleThreadScheduledExecutor { r ->
-        Thread(r, "scriptlet-watchdog").apply { isDaemon = true }
-    }
+    // Runs are serialized (see [RunSlots]). Callers wait through [runWithin],
+    // which awaits a job owned by the engine: a plain child call would trap the
+    // caller's timeout when a run stalls in native code.
+    private val slots = RunSlots(WEDGE_MS)
     private val detachedScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /**
-     * Nano-time after which fetch must throw so the script's catch still has
-     * [SCRIPT_RUN_GRACE_MS]. [Long.MAX_VALUE] means "fetch's own deadline only"
-     * (the editor). QuickJS may invoke fetch off the script thread.
+     * Runs the script and waits at most [timeoutMs]. Null means it did not
+     * finish in time; the next run does not wait behind it.
+     *
+     * [runBudgetMs] makes fetch give up early enough for the script's own catch
+     * (see [fetchAttemptDeadlineNs]); null leaves fetch's own deadline only.
      */
-    @Volatile
-    private var runDeadlineNs: Long = Long.MAX_VALUE
-
-    suspend fun run(
+    suspend fun runWithin(
+        timeoutMs: Long,
         scriptId: String,
         code: String,
         frame: Int = 0,
         elapsedMs: Long = 0,
         runBudgetMs: Long? = null,
-    ): RunResult {
-        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
-        val (mySlot, guard) = synchronized(this) {
-            check(!closed) { "Script engine is closed" }
-            val current = slot
-            current to watchdog.schedule(
-                { if (!finished.get()) recycle(current) },
-                WEDGE_MS, java.util.concurrent.TimeUnit.MILLISECONDS,
-            )
-        }
-        return try {
-            mySlot.mutex.withLock {
-                runDeadlineNs = if (runBudgetMs == null) {
+    ): RunResult? {
+        val ticket = RunSlots.Ticket()
+        val job = detachedScope.async {
+            slots.run(ticket) { dispatcher ->
+                val deadlineNs = if (runBudgetMs == null) {
                     Long.MAX_VALUE
                 } else {
                     System.nanoTime() + runBudgetMs * 1_000_000L
                 }
-                try {
-                    runInternal(scriptId, code, mySlot.dispatcher, frame, elapsedMs)
-                } finally {
-                    runDeadlineNs = Long.MAX_VALUE
-                }
+                runInternal(scriptId, code, dispatcher, deadlineNs, frame, elapsedMs)
             }
+        }
+        return try {
+            withTimeoutOrNull(timeoutMs) { job.await() }
         } finally {
-            finished.set(true)
-            guard.cancel(false)
+            if (!job.isCompleted) slots.abandon(ticket)
         }
     }
 
-    private fun recycle(poisoned: Slot) {
-        synchronized(this) {
-            if (!closed && slot === poisoned) {
-                slot = Slot()
-                try { poisoned.dispatcher.close() } catch (_: Exception) {}
-            }
-        }
-    }
-
-    @Synchronized
     override fun close() {
-        if (closed) return
-        closed = true
         detachedScope.cancel()
-        watchdog.shutdownNow()
-        slot.dispatcher.close()
+        slots.close()
     }
-
-    /**
-     * Runs the script on the engine's own scope. Awaiting the returned
-     * Deferred can be timed out promptly (it is not the caller's child job),
-     * even when the run itself is stalled in native code.
-     */
-    fun runDetached(
-        scriptId: String,
-        code: String,
-        frame: Int = 0,
-        elapsedMs: Long = 0,
-        runBudgetMs: Long? = null,
-    ): Deferred<RunResult> =
-        detachedScope.async { run(scriptId, code, frame, elapsedMs, runBudgetMs) }
 
     private suspend fun runInternal(
         scriptId: String,
         code: String,
         dispatcher: CoroutineDispatcher,
+        runDeadlineNs: Long,
         frame: Int = 0,
         elapsedMs: Long = 0,
     ): RunResult = withContext(dispatcher) {
-        // JS callbacks can arrive from QuickJS job threads; keep the log list thread-safe.
-        val logs = Collections.synchronizedList(mutableListOf<String>())
+        val logs = LogBuffer()
         val qjs = try {
             QuickJs.create(dispatcher)
         } catch (e: Exception) {
-            return@withContext RunResult.Error("JSエンジンの初期化に失敗: ${e.message}", null, logs.toList())
+            return@withContext RunResult.Error("JSエンジンの初期化に失敗: ${e.message}", null, logs.snapshot())
         }
         // Error line numbers are relative to (prelude + wrapper + user code). The user
         // code starts after the prelude's lines, the "\n" joining them, and the
@@ -180,13 +118,13 @@ class ScriptEngine(private val store: ScriptStore) : AutoCloseable {
             try { qjs.memoryLimit = 32L * 1024 * 1024 } catch (_: Exception) {}
 
             qjs.function("__log") { args: Array<Any?> ->
-                logs += args.joinToString(" ") { it?.toString() ?: "null" }
+                logs.add(args.joinToString(" ") { it?.toString() ?: "null" })
                 null
             }
             qjs.asyncFunction("__fetchText") { args: Array<Any?> ->
                 val url = args.getOrNull(0)?.toString()
                     ?: throw IllegalArgumentException("fetch: url is required")
-                httpGet(url)
+                httpGet(url, runDeadlineNs)
             }
             qjs.function("__storageGet") { args: Array<Any?> ->
                 store.kvGet(scriptId, args.getOrNull(0)?.toString() ?: "")
@@ -212,11 +150,11 @@ class ScriptEngine(private val store: ScriptStore) : AutoCloseable {
             when {
                 treeJson.isNullOrBlank() || treeJson == "null" -> RunResult.Error(
                     "ウィジェットが設定されませんでした。スクリプトの最後で Script.setWidget(widget) を呼ぶか、変数名を widget にしてください。",
-                    null, logs.toList(),
+                    null, logs.snapshot(),
                 )
                 treeJson.length > MAX_TREE_JSON_CHARS -> RunResult.Error(
                     "ウィジェットの内容が大きすぎます（${treeJson.length}文字）。表示する項目を減らしてください。",
-                    null, logs.toList(),
+                    null, logs.snapshot(),
                 )
                 else -> {
                     val animJson: String? = try {
@@ -231,24 +169,24 @@ class ScriptEngine(private val store: ScriptStore) : AutoCloseable {
                             null
                         }
                     }
-                    RunResult.Success(WidgetNode.fromJson(treeJson), logs.toList(), fps)
+                    RunResult.Success(WidgetNode.fromJson(treeJson), logs.snapshot(), fps, treeJson)
                 }
             }
         } catch (e: QuickJsException) {
             val adjustedLine = e.lineNumber?.let { it - lineOffset }?.takeIf { it > 0 }
-            RunResult.Error(e.message ?: "JSエラー", adjustedLine, logs.toList())
+            RunResult.Error(e.message ?: "JSエラー", adjustedLine, logs.snapshot())
         } catch (e: StackOverflowError) {
             // A pathological script (e.g. self-building trees) must surface as a
             // script error, never take the host process down.
-            RunResult.Error("スクリプトの処理が深くなりすぎました（再帰や巨大なツリーの可能性）", null, logs.toList())
+            RunResult.Error("スクリプトの処理が深くなりすぎました（再帰や巨大なツリーの可能性）", null, logs.snapshot())
         } catch (e: Exception) {
-            RunResult.Error(e.message ?: e.toString(), null, logs.toList())
+            RunResult.Error(e.message ?: e.toString(), null, logs.snapshot())
         } finally {
             try { qjs.close() } catch (_: Exception) {}
         }
     }
 
-    private fun httpGet(url: String): String {
+    private fun httpGet(url: String, runDeadlineNs: Long): String {
         refusalForFetchTarget(url)?.let { throw IllegalArgumentException(it) }
         // One automatic retry on a read/connect timeout (far-away free APIs
         // time out transiently), but under ONE overall deadline. The 2026-11-15
