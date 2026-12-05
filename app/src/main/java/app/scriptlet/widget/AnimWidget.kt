@@ -37,7 +37,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Phase A prototype — the "frame barrage" animation lane.
@@ -96,9 +95,7 @@ object AnimRenderer {
         val script = store.scripts.value.firstOrNull { it.id == mappedId }
             ?: return AnimOutcome.Still(placeholder(context, "スクリプトが見つかりません。タップで選び直せます"))
         val result = try {
-            withTimeoutOrNull(ANIM_RUN_BUDGET_MS) {
-                engine.runDetached(script.id, script.code, frame, elapsedMs).await()
-            }
+            engine.runWithin(ANIM_RUN_BUDGET_MS, script.id, script.code, frame, elapsedMs)
         } catch (t: Throwable) {
             null
         }
