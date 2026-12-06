@@ -373,17 +373,19 @@ class WidgetConfigActivity : ComponentActivity() {
                             ) {
                                 val tree = previewTree
                                 if (tree != null) {
-                                    WidgetPreview(tree, Modifier.fillMaxWidth())
+                                    app.scriptlet.ui.InkFor(frameColor ?: Color.Unspecified) {
+                                        WidgetPreview(tree, Modifier.fillMaxWidth())
+                                    }
                                 } else {
                                     Text(
                                         previewNote ?: "",
                                         style = MaterialTheme.typography.bodyMedium,
                                         // White only on the dark frames; light
                                         // frames keep the default readable tone.
-                                        color = if (bgHex == "#111827" || bgHex == "#1f2937") {
-                                            Color.White
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = when {
+                                            bgHex == "#111827" || bgHex == "#1f2937" -> Color.White
+                                            frameColor != null -> Tokens.PreviewInk
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
                                         },
                                     )
                                 }

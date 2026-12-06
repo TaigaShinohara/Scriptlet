@@ -13,6 +13,7 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
@@ -188,7 +189,8 @@ fun EmojiTile(name: String, seed: String, size: Dp = 48.dp, emojiSize: Int = 24)
             Text(
                 name.take(1),
                 style = MaterialTheme.typography.titleLarge,
-                color = tint,
+                // The brand inks are too dark to read on the dark scheme.
+                color = if (isSystemInDarkTheme()) MaterialTheme.colorScheme.onSurface else tint,
                 fontWeight = FontWeight.Bold,
             )
         }

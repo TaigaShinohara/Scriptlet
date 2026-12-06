@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +56,20 @@ fun parseColor(hex: String?): Color {
 fun WidgetPreview(node: WidgetNode, modifier: Modifier = Modifier) {
     val canvases = remember(node) { CanvasRenderer.bitmapsFor(node) }
     RenderNode(node, modifier, parentHorizontal = false, canvases = canvases)
+}
+
+/**
+ * Text without its own colour inherits the theme's ink, which is light in
+ * dark mode and vanished on a light background painted by the script or the
+ * frame. The home-screen widget draws dark text there, so do the same.
+ */
+@Composable
+internal fun InkFor(background: Color, content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalContentColor provides
+            if (background == Color.Unspecified) LocalContentColor.current else Tokens.PreviewInk,
+        content = content,
+    )
 }
 
 @Composable
@@ -139,9 +155,11 @@ private fun RenderNode(
                 end = node.padding.getOrElse(3) { 0 }.dp,
                 bottom = node.padding.getOrElse(2) { 0 }.dp,
             )
-            Box(modifier = m) {
-                node.children.forEach { child ->
-                    RenderNode(child, Modifier, parentHorizontal = false, canvases = canvases)
+            InkFor(bg) {
+                Box(modifier = m) {
+                    node.children.forEach { child ->
+                        RenderNode(child, Modifier, parentHorizontal = false, canvases = canvases)
+                    }
                 }
             }
         }
@@ -193,39 +211,41 @@ private fun RenderNode(
                 end = node.padding.getOrElse(3) { 0 }.dp,
                 bottom = node.padding.getOrElse(2) { 0 }.dp,
             )
-            if (node.direction == "horizontal") {
-                Row(
-                    modifier = m,
-                    horizontalArrangement = Arrangement.spacedBy(node.spacing.dp),
-                    verticalAlignment = when (node.alignItems) {
-                        "center" -> Alignment.CenterVertically
-                        "end" -> Alignment.Bottom
-                        else -> Alignment.Top
-                    },
-                ) {
-                    node.children.forEach { child ->
-                        if (child.type == "spacer" && child.length < 0) {
-                            Spacer(Modifier.weight(1f))
-                        } else {
-                            RenderNode(child, Modifier, parentHorizontal = true, canvases = canvases)
+            InkFor(bg) {
+                if (node.direction == "horizontal") {
+                    Row(
+                        modifier = m,
+                        horizontalArrangement = Arrangement.spacedBy(node.spacing.dp),
+                        verticalAlignment = when (node.alignItems) {
+                            "center" -> Alignment.CenterVertically
+                            "end" -> Alignment.Bottom
+                            else -> Alignment.Top
+                        },
+                    ) {
+                        node.children.forEach { child ->
+                            if (child.type == "spacer" && child.length < 0) {
+                                Spacer(Modifier.weight(1f))
+                            } else {
+                                RenderNode(child, Modifier, parentHorizontal = true, canvases = canvases)
+                            }
                         }
                     }
-                }
-            } else {
-                Column(
-                    modifier = m,
-                    verticalArrangement = Arrangement.spacedBy(node.spacing.dp),
-                    horizontalAlignment = when (node.alignItems) {
-                        "center" -> Alignment.CenterHorizontally
-                        "end" -> Alignment.End
-                        else -> Alignment.Start
-                    },
-                ) {
-                    node.children.forEach { child ->
-                        if (child.type == "spacer" && child.length < 0) {
-                            Spacer(Modifier.weight(1f))
-                        } else {
-                            RenderNode(child, Modifier, parentHorizontal = false, canvases = canvases)
+                } else {
+                    Column(
+                        modifier = m,
+                        verticalArrangement = Arrangement.spacedBy(node.spacing.dp),
+                        horizontalAlignment = when (node.alignItems) {
+                            "center" -> Alignment.CenterHorizontally
+                            "end" -> Alignment.End
+                            else -> Alignment.Start
+                        },
+                    ) {
+                        node.children.forEach { child ->
+                            if (child.type == "spacer" && child.length < 0) {
+                                Spacer(Modifier.weight(1f))
+                            } else {
+                                RenderNode(child, Modifier, parentHorizontal = false, canvases = canvases)
+                            }
                         }
                     }
                 }

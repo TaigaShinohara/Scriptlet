@@ -498,7 +498,7 @@ private fun PageShell(
             hero()
         }
         if (stepLabel != null) {
-            Text(stepLabel, style = MaterialTheme.typography.labelLarge, color = BrandPink, fontWeight = FontWeight.Bold)
+            Text(stepLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
         }
         Text(
@@ -594,7 +594,7 @@ private fun WorryPage(
         Text(
             reaction ?: "",
             style = MaterialTheme.typography.bodyLarge,
-            color = BrandPink,
+            color = MaterialTheme.colorScheme.primary,
             textAlign = TextAlign.Center,
         )
     }
@@ -622,7 +622,7 @@ private fun MatchPage(worry: Worry?, reducedMotion: Boolean) {
                     w.mirror,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = BrandPink,
+                    color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
                 )
             }
@@ -804,7 +804,7 @@ private fun TrialResultPage(result: RunResult?, praiseLine: String?) {
                     }
                     if (praiseLine != null) {
                         Spacer(Modifier.height(14.dp))
-                        Text(praiseLine, style = MaterialTheme.typography.bodyLarge, color = BrandPink, textAlign = TextAlign.Center)
+                        Text(praiseLine, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
                     }
                 }
                 is RunResult.Error -> Text(
@@ -971,7 +971,7 @@ private fun CodeToWidgetMock(reducedMotion: Boolean) {
         }
         // The arrow is static: a perpetual nudge loop would be decoration,
         // not meaning (skill v0.8.0). The direction reads fine standing still.
-        Text("→", style = MaterialTheme.typography.headlineMedium, color = BrandPink, fontWeight = FontWeight.Bold)
+        Text("→", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         MiniWidgetCard("Hello!", "Scriptlet", BrandPink, Modifier.weight(0.95f))
     }
 }
@@ -1084,7 +1084,7 @@ private fun PreviewMock(reducedMotion: Boolean) {
             }
             Text(
                 "▼",
-                color = BrandPink,
+                color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(vertical = 4.dp),
             )
@@ -1101,7 +1101,7 @@ private fun PreviewMock(reducedMotion: Boolean) {
                             "プレビュー",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = BrandPink,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                     Spacer(Modifier.height(8.dp))
@@ -1165,7 +1165,7 @@ private fun PlaceMock() {
                 }
                 Text(
                     "▼",
-                    color = BrandPink,
+                    color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(vertical = 5.dp),
                 )

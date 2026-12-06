@@ -18,6 +18,10 @@ object Tokens {
     val Purple = Color(0xFF6A1B9A)
     val Sky = Color(0xFF0277BD)
 
+    /** Default ink on a preview's own (script- or frame-supplied) background,
+     *  which does not follow the app theme. */
+    val PreviewInk = Color(0xFF3D2C34)
+
     /** Neutral grey used for progress tracks and unfilled areas. */
     val TrackGray = Color(0xFFE5E7EB)
 
