@@ -1,5 +1,6 @@
 package app.scriptlet
 
+import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.ClipboardManager
 import android.content.ComponentName
@@ -8,7 +9,10 @@ import android.provider.Settings
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -71,6 +75,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,11 +107,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import app.scriptlet.widget.ScriptletWidgetReceiver
 import app.scriptlet.widget.WidgetConfigActivity
 import app.scriptlet.widget.WidgetConfigStore
 import app.scriptlet.widget.WidgetAnimator
 import app.scriptlet.widget.WidgetKinds
+import app.scriptlet.widget.needsNotificationPermission
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -240,6 +247,38 @@ internal fun requestPinWidget(context: Context, scriptId: String, kind: HomeWidg
         flags,
     )
     return manager.requestPinAppWidget(provider, extras, callback)
+}
+
+/**
+ * [requestPinWidget], asking for the notification permission first when an
+ * animation widget is being added. The pin goes ahead whatever the answer.
+ */
+@Composable
+private fun rememberWidgetPinner(onResult: (Boolean) -> Unit): (String, HomeWidgetKind) -> Unit {
+    val context = LocalContext.current
+    val pin = { id: String, kind: HomeWidgetKind -> onResult(requestPinWidget(context, id, kind)) }
+    // Absent in screenshot tests, which have no Activity behind them.
+    if (LocalActivityResultRegistryOwner.current == null) return pin
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
+    // Saveable: the activity can be recreated behind the permission dialog.
+    var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val id = pendingId ?: return@rememberLauncherForActivityResult
+        pendingId = null
+        // Already running for other widgets: re-post its notification.
+        if (granted) WidgetAnimator.start(context)
+        // The launcher only accepts a pin request from a foreground activity.
+        scope.launch { lifecycle.withResumed { pin(id, HomeWidgetKind.ANIM) } }
+    }
+    return { id, kind ->
+        if (kind == HomeWidgetKind.ANIM && context.needsNotificationPermission()) {
+            pendingId = id
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            pin(id, kind)
+        }
+    }
 }
 
 @Composable
@@ -519,6 +558,19 @@ internal fun ListScreen(store: ScriptStore, onOpen: (String) -> Unit, onNew: (St
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    val pinWidget = rememberWidgetPinner { ok ->
+        scope.launch {
+            snackbarHostState.showSnackbar(
+                message = if (ok) {
+                    "ホーム画面への追加を確認してください"
+                } else {
+                    "この端末のランチャーではアプリからの追加に対応していません"
+                },
+                duration = if (ok) SnackbarDuration.Short else SnackbarDuration.Long,
+            )
+        }
+    }
+
     val pinning = pinItem
     if (pinning != null) {
         PinKindDialog(
@@ -527,17 +579,7 @@ internal fun ListScreen(store: ScriptStore, onOpen: (String) -> Unit, onNew: (St
             onDismiss = { pinItem = null },
             onConfirm = { kind ->
                 pinItem = null
-                val ok = requestPinWidget(context, pinning.id, kind)
-                scope.launch {
-                    snackbarHostState.showSnackbar(
-                        message = if (ok) {
-                            "ホーム画面への追加を確認してください"
-                        } else {
-                            "この端末のランチャーではアプリからの追加に対応していません"
-                        },
-                        duration = if (ok) SnackbarDuration.Short else SnackbarDuration.Long,
-                    )
-                }
+                pinWidget(pinning.id, kind)
             },
         )
     }
@@ -1410,6 +1452,18 @@ internal fun EditorScreen(
                     modifier = Modifier.weight(1f),
                 ) { Text("ホーム画面に追加") }
             }
+            val pinWidget = rememberWidgetPinner { pinOk ->
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        message = if (pinOk) {
+                            "ホーム画面への追加を確認してください"
+                        } else {
+                            "この端末のランチャーでは対応していません"
+                        },
+                        duration = if (pinOk) SnackbarDuration.Short else SnackbarDuration.Long,
+                    )
+                }
+            }
             if (askPin) {
                 PinKindDialog(
                     scriptName = name.ifBlank { "無題" },
@@ -1420,17 +1474,7 @@ internal fun EditorScreen(
                         // Always available, even for a brand-new script: save
                         // first so the config screen can preselect it.
                         val id = if (currentId == null || isDirty()) save() else currentId!!
-                        val pinOk = requestPinWidget(context, id, kind)
-                        scope.launch {
-                            snackbarHostState.showSnackbar(
-                                message = if (pinOk) {
-                                    "ホーム画面への追加を確認してください"
-                                } else {
-                                    "この端末のランチャーでは対応していません"
-                                },
-                                duration = if (pinOk) SnackbarDuration.Short else SnackbarDuration.Long,
-                            )
-                        }
+                        pinWidget(id, kind)
                     },
                 )
             }
