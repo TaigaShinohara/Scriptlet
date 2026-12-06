@@ -14,6 +14,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -37,6 +38,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.ByteArrayOutputStream
+import java.io.File
 
 /**
  * Phase A prototype — the "frame barrage" animation lane.
@@ -163,6 +166,33 @@ object AnimRenderer {
         }
     }
 
+    private fun lastFrames(context: Context) =
+        AnimLastFrameStore(File(context.filesDir, "widget-anim-last"))
+
+    private fun mappedScript(context: Context, appWidgetId: Int) =
+        WidgetConfigStore(context).scriptIdFor(appWidgetId)?.let { id ->
+            StoreProvider.get(context).scripts.value.firstOrNull { it.id == id }
+        }
+
+    /** Keeps [bitmap] to show again when a later redraw of this widget fails. */
+    fun remember(context: Context, appWidgetId: Int, bitmap: Bitmap) {
+        val script = mappedScript(context, appWidgetId) ?: return
+        val png = ByteArrayOutputStream()
+        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, png)) return
+        lastFrames(context).save(appWidgetId, script.id, script.code, png.toByteArray())
+    }
+
+    /** The picture [remember] kept for the script this widget still shows. */
+    fun remembered(context: Context, appWidgetId: Int): Bitmap? {
+        val script = mappedScript(context, appWidgetId) ?: return null
+        val png = lastFrames(context).load(appWidgetId, script.id, script.code) ?: return null
+        return BitmapFactory.decodeByteArray(png, 0, png.size)
+    }
+
+    fun forget(context: Context, appWidgetId: Int) {
+        lastFrames(context).remove(appWidgetId)
+    }
+
     /** Soft placeholder card for states the user resolves by tapping. */
     fun placeholder(context: Context, message: String): Bitmap {
         val w = 440
@@ -249,12 +279,19 @@ class AnimWidgetReceiver : AppWidgetProvider() {
                         when (val outcome = AnimRenderer.renderOnce(context, engine, id, 0, 0)) {
                             is AnimOutcome.Frame -> {
                                 AnimRenderer.push(context, id, outcome.bitmap)
+                                AnimRenderer.remember(context, id, outcome.bitmap)
                                 animated += id
                             }
-                            is AnimOutcome.Still -> AnimRenderer.push(context, id, outcome.bitmap)
+                            is AnimOutcome.Still -> {
+                                AnimRenderer.push(context, id, outcome.bitmap)
+                                AnimRenderer.remember(context, id, outcome.bitmap)
+                            }
+                            // The launcher may have lost the picture (reboot),
+                            // so send the kept one rather than nothing.
                             AnimOutcome.Failed -> AnimRenderer.push(
                                 context, id,
-                                AnimRenderer.placeholder(context, "読み込み中…"),
+                                AnimRenderer.remembered(context, id)
+                                    ?: AnimRenderer.placeholder(context, "読み込み中…"),
                             )
                         }
                     }
@@ -279,7 +316,10 @@ class AnimWidgetReceiver : AppWidgetProvider() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         val config = WidgetConfigStore(context)
-        appWidgetIds.forEach { config.remove(it) }
+        appWidgetIds.forEach {
+            config.remove(it)
+            AnimRenderer.forget(context, it)
+        }
         // Wake a loop that is parked for a dark screen, so it can see that
         // nothing is left and stop. While the screen is on it notices on
         // its own within a tick.
@@ -477,6 +517,8 @@ class AnimService : Service() {
                         when (val outcome = AnimRenderer.renderOnce(this, eng, id, state.frame, elapsed)) {
                             is AnimOutcome.Frame -> {
                                 AnimRenderer.push(this, id, outcome.bitmap)
+                                // First frame only: writing every frame is too costly.
+                                if (state.frame == 0) AnimRenderer.remember(this, id, outcome.bitmap)
                                 state.intervalMs = (1_000L / outcome.fps).coerceIn(100L, 1_000L)
                                 state.frame++
                                 state.lastStill = null
@@ -489,6 +531,7 @@ class AnimService : Service() {
                                 // placeholders are not re-sent every cycle.
                                 if (state.lastStill?.sameAs(outcome.bitmap) != true) {
                                     AnimRenderer.push(this, id, outcome.bitmap)
+                                    AnimRenderer.remember(this, id, outcome.bitmap)
                                     state.lastStill = outcome.bitmap
                                 }
                                 state.nextDueUptime = now + 30_000L
