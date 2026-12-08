@@ -126,6 +126,11 @@ class ScriptEngine(private val store: ScriptStore) : AutoCloseable {
                     ?: throw IllegalArgumentException("fetch: url is required")
                 httpGet(url, runDeadlineNs)
             }
+            qjs.asyncFunction("__aiGenerate") { args: Array<Any?> ->
+                val prompt = args.getOrNull(0)?.toString()
+                    ?: throw IllegalArgumentException("AI.generate: prompt is required")
+                OnDeviceAi.generate(prompt)
+            }
             qjs.function("__storageGet") { args: Array<Any?> ->
                 store.kvGet(scriptId, args.getOrNull(0)?.toString() ?: "")
             }

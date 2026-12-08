@@ -39,8 +39,8 @@ android {
         applicationId = "app.scriptlet"
         minSdk = 26
         targetSdk = 36
-        versionCode = 50
-        versionName = "0.29.4-bugfixes"
+        versionCode = 51
+        versionName = "0.30.0-ondevice-ai"
     }
 
     signingConfigs {
@@ -103,6 +103,11 @@ dependencies {
     implementation("androidx.glance:glance-appwidget:1.1.1")
     // 1.0.14 is the newest line whose AAR accepts compileSdk 36 (1.0.16+ needs 37)
     implementation("io.github.dokar3:quickjs-kt-android:1.0.14")
+    // On-device AI (Gemini Nano via AICore) for the scripts' AI.generate().
+    // Same version as the personal-color-check precedent. The release build
+    // keeps R8 off (isMinifyEnabled = false above): R8 rewrites ML Kit
+    // GenAI classes and generation then dies silently on real devices.
+    implementation("com.google.mlkit:genai-prompt:1.0.0-beta5")
     // JVM screenshot tests (see app/src/test): renders the real Compose
     // screens off-device so layout collapse / clipping is caught before
     // delivery. Goldens live in app/src/test/snapshots.

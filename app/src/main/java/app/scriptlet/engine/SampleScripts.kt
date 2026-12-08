@@ -107,6 +107,7 @@ object SampleScripts {
         "chord",
         "deadline-radar",
         "seido-deadlines",
+        "ai-hitokoto",
     )
 
     /** One-line descriptions, index-aligned with [keys]/[all]; shown wherever a script is picked. */
@@ -213,6 +214,7 @@ object SampleScripts {
         "日替わりのコード進行とキー",
         "サブスク・ポイント・手続きの期限を近い順に静かに表示（書き換え式）",
         "確定申告など、公表済みの期限を出典付きで表示",
+        "端末AIが今日のひとことを生成（使えない端末では定型文）",
     )
 
     /** Update existing copies of these presets without replacing the user's ITEMS. */
@@ -243,7 +245,7 @@ object SampleScripts {
     val featuredKeys: Set<String> = setOf("showcase-weather", "quake", "fx-chart", "analog-clock")
 
     /** Newest preset batch (2026-11-25 batch 3); the feed shows them right after the featured ones. */
-    val freshKeys: Set<String> = setOf("kaleido", "rain-window", "topo", "bubbles", "tile-pattern", "meds", "plant", "fridge", "sleep-debt", "eye-rest", "fortune-cookie", "lucky", "monster-egg", "tide", "quake-count", "era", "seconds-today", "proverb", "math-drill", "pref", "constellation", "coffee", "dream", "gratitude", "chord", "deadline-radar", "seido-deadlines")
+    val freshKeys: Set<String> = setOf("kaleido", "rain-window", "topo", "bubbles", "tile-pattern", "meds", "plant", "fridge", "sleep-debt", "eye-rest", "fortune-cookie", "lucky", "monster-egg", "tide", "quake-count", "era", "seconds-today", "proverb", "math-drill", "pref", "constellation", "coffee", "dream", "gratitude", "chord", "deadline-radar", "seido-deadlines", "ai-hitokoto")
 
     /**
      * The bundled templates seeded into the script list on first launch
@@ -362,6 +364,7 @@ object SampleScripts {
         "chord" to listOf("📚 ことば・学び", "🎲 お遊び"),
         "deadline-radar" to listOf("🧺 生活"),
         "seido-deadlines" to listOf("🧺 生活", "🕐 時計と暦"),
+        "ai-hitokoto" to listOf("🧺 生活", "📚 ことば・学び"),
     )
 
     /** Tag display order in the feed's filter row. */
@@ -4471,6 +4474,47 @@ for(const it of upcoming.slice(0,3)){
  row.font=Font.systemFont(10);row.textColor=new Color("#888888");
 }
 const f=widget.addText("個別の延長・地方税の日程は公式案内を確認");f.font=Font.systemFont(10);f.textColor=new Color("#888888");
+Script.setWidget(widget);
+""".trimIndent(),
+        "🤖 AIのひとこと" to """
+// プリセット: AIのひとこと（端末AI＝Gemini Nano が短い一文を生成）
+// 使えない端末では日替わりの定型文に倒れる。モデルの準備はヘルプの診断から。
+const FALLBACKS = [
+  "今日は、ほどほどで十分",
+  "休むのも仕事のうち",
+  "小さく始めて、早く終わる",
+  "深呼吸ひとつで、仕切り直し",
+  "比べる相手は昨日の自分",
+  "完璧より、完了",
+  "温かいものを飲もう",
+  "散歩は最強のリセット",
+  "空を見る余裕を",
+  "今日の分は、今日の分だけ"
+];
+const now = new Date();
+let line = "";
+let byAi = false;
+try {
+  line = await AI.generate("今日のひとことを、25文字以内の短い日本語で1つだけください。説明や引用符は不要です。");
+  byAi = true;
+} catch (e) {
+  const idx = (now.getDate() + now.getMonth() * 31) % FALLBACKS.length;
+  line = FALLBACKS[idx];
+}
+const widget = new ListWidget();
+widget.backgroundColor = new Color("#1c1a26");
+widget.setPadding(16, 16, 16, 16);
+const title = widget.addText("🤖 AIのひとこと");
+title.font = Font.boldSystemFont(13);
+title.textColor = new Color("#ce9be8");
+widget.addSpacer(10);
+const big = widget.addText(line);
+big.font = Font.boldSystemFont(19);
+big.textColor = new Color("#ffffff");
+widget.addSpacer(6);
+const sub = widget.addText(byAi ? "端末AIが生成しました" : "端末AIが使えないため、定型文です");
+sub.font = Font.systemFont(11);
+sub.textColor = new Color("#8f88a8");
 Script.setWidget(widget);
 """.trimIndent()
     )

@@ -91,6 +91,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.scriptlet.data.ScriptItem
 import app.scriptlet.data.ScriptStore
+import app.scriptlet.engine.AiStatus
+import app.scriptlet.engine.OnDeviceAi
 import app.scriptlet.engine.RunResult
 import app.scriptlet.engine.SampleScripts
 import app.scriptlet.engine.ScriptEngine
@@ -900,6 +902,7 @@ private const val AI_PROMPT = """あなたは「Scriptlet」というAndroidア�
 - widget.backgroundColor = new Color("#ffffff") / widget.setPadding(12, 12, 12, 12)
 - const res = await fetch("https://…"); const json = await res.json(); const text = await res.text(); 失敗は例外です。成功したときの status はサーバの番号です
 - Storage.get("キー") / Storage.set("キー", "値") でスクリプトごとに保存できる（文字列のみ）
+- const text = await AI.generate("プロンプト"); で端末AI（Gemini Nano）が文章を生成する。使えない端末では例外になるので、必ず try/catch で囲み、失敗したときは代わりの表示を出すこと
 - Date、Math、JSON など通常の JavaScript が使える
 
 【作りたいもの】
@@ -1142,6 +1145,88 @@ internal fun HelpScreen(onBack: () -> Unit, onReplayOnboarding: () -> Unit) {
             troubleRow("🔒", Tokens.Sky, "fetch は https の公開アドレスだけ使えます。自宅の機器や端末の中のアドレスにはつながりません。失敗は例外になり、成功したときの status はサーバの番号です。通信が不安定なときは、もう一度実行すると通ることがあります。")
             troubleRow("⏱", Tokens.Purple, "実行が長く終わらないときは、40秒でいったん区切ってエラーを表示します。詰まった実行は裏側で自動的に切り替わるので、少し待ってからもう一度押してください。")
             troubleRow("🧩", Tokens.Orange, "ウィジェットが「未設定」と出るときは、そのウィジェットをタップすると設定画面が開きます。削除して追加し直す必要はありません。一覧の上の「ホーム画面のウィジェット」からも設定できます。")
+
+            sectionHead("🤖", "端末AIの診断", Tokens.Purple)
+            body("スクリプトから AI.generate(...) で使える端末AI（Gemini Nano）の状態を確認できます。モデルの準備はここからだけ行います。スクリプトの実行中に勝手にダウンロードはしません。")
+            var aiStatusText by remember { mutableStateOf<String?>(null) }
+            var aiBusy by remember { mutableStateOf(false) }
+            var aiSample by remember { mutableStateOf<String?>(null) }
+            fun aiStatusLabel(s: AiStatus): String = when (s) {
+                AiStatus.AVAILABLE -> "状態：いま使えます"
+                AiStatus.NEEDS_DOWNLOAD -> "状態：モデルの準備が必要です"
+                AiStatus.DOWNLOADING -> "状態：モデルをダウンロード中です"
+                AiStatus.UNAVAILABLE -> "状態：この端末では使えません"
+                AiStatus.CHECK_FAILED -> "状態：確認できませんでした（生成は直接試せます）"
+            }
+            OutlinedButton(
+                enabled = !aiBusy,
+                onClick = {
+                    aiBusy = true
+                    scope.launch {
+                        aiStatusText = aiStatusLabel(OnDeviceAi.diagnose())
+                        aiBusy = false
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("状態を確認") }
+            OutlinedButton(
+                enabled = !aiBusy,
+                onClick = {
+                    aiBusy = true
+                    aiStatusText = "モデルを準備しています…"
+                    scope.launch {
+                        val ok = OnDeviceAi.prepareModel()
+                        aiStatusText = if (ok) {
+                            "モデルの準備ができました"
+                        } else {
+                            "モデルの準備に失敗しました"
+                        }
+                        aiBusy = false
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("モデルを準備") }
+            OutlinedButton(
+                enabled = !aiBusy,
+                onClick = {
+                    aiBusy = true
+                    aiSample = null
+                    aiStatusText = "生成しています…"
+                    scope.launch {
+                        aiSample = try {
+                            OnDeviceAi.verifyGeneration()
+                        } catch (e: Exception) {
+                            null
+                        }
+                        aiStatusText = if (aiSample != null) {
+                            "生成できました"
+                        } else {
+                            "生成できませんでした"
+                        }
+                        aiBusy = false
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("生成を試す") }
+            if (aiBusy) {
+                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+            }
+            aiStatusText?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+            }
+            aiSample?.let {
+                Text(
+                    "生成結果：" + it,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            if (OnDeviceAi.lastErrorDetail.isNotEmpty()) {
+                Text(
+                    "詳細：" + OnDeviceAi.lastErrorDetail,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             sectionHead("🔁", "最初から体験し直す", Tokens.Pink)
             Button(

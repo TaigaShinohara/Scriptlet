@@ -13,6 +13,9 @@ package app.scriptlet.engine
  *    `status` is set for an HTTP error.
  *  - `console.log(...)` goes to the in-app log view
  *  - `Storage.get(key)` / `Storage.set(key, value)` is a small per-script store
+ *  - `await AI.generate(prompt)` generates text with the on-device model
+ *    (Gemini Nano). It throws when the device/model cannot generate, so
+ *    scripts can catch and fall back; see OnDeviceAi.kt.
  */
 object Prelude {
     const val SOURCE = """
@@ -273,6 +276,13 @@ globalThis.fetch = async function(url) {
 globalThis.Storage = {
   get: function(key) { return __storageGet(String(key)); },
   set: function(key, value) { __storageSet(String(key), String(value)); }
+};
+globalThis.AI = {
+  // On-device AI (Gemini Nano). Resolves with the generated text; throws
+  // when the device or model cannot generate, so wrap it in try/catch and
+  // draw a fallback. The model is never downloaded from here — that only
+  // happens in the Help screen's diagnostics.
+  generate: async function(prompt) { return await __aiGenerate(String(prompt)); }
 };
 """
 }
