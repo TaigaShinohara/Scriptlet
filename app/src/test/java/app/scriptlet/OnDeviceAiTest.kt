@@ -4,9 +4,11 @@ import app.scriptlet.engine.AiException
 import app.scriptlet.engine.AiStatus
 import app.scriptlet.engine.AiTextClient
 import app.scriptlet.engine.OnDeviceAi
+import app.scriptlet.ui.AiReport
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -158,5 +160,22 @@ class OnDeviceAiTest {
             assertTrue(e.message!!.contains("長すぎます"))
         }
         assertEquals(0, fake.generateCalls)
+    }
+
+    @Test
+    fun reportStartsWithTheLatestGeneratedText() {
+        assertEquals("${AiReport.FORM_URL}?usp=pp_url&embedded=true", AiReport.formUrl("  "))
+        val url = AiReport.formUrl("変な 文章&x=1")
+        assertTrue(url, url.endsWith("%E5%A4%89%E3%81%AA+%E6%96%87%E7%AB%A0%26x%3D1"))
+        assertEquals(AiReport.formUrl("a".repeat(AiReport.MAX_PREFILL_CHARS)), AiReport.formUrl("a".repeat(5_000)))
+    }
+
+    @Test
+    fun reportDialogKeepsToTheForm() {
+        assertTrue(AiReport.staysInDialog(AiReport.formUrl("x")))
+        assertTrue(AiReport.staysInDialog(AiReport.FORM_URL.replace("viewform", "formResponse")))
+        assertFalse(AiReport.staysInDialog("https://policies.google.com/terms"))
+        assertTrue(AiReport.usesAi("line = await AI.generate(\"x\");"))
+        assertFalse(AiReport.usesAi("const AIR = 1; generate();"))
     }
 }
