@@ -514,6 +514,9 @@ try {
   );
   upd.font = Font.systemFont(10);
   upd.textColor = new Color(loaded.cachedAt > 0 ? pal.warn : pal.sub);
+  const credit = widget.addLink("Weather data by Open-Meteo.com", "https://open-meteo.com/");
+  credit.font = Font.systemFont(9);
+  credit.textColor = new Color(pal.sub);
 
   // ---- Hero: condition + big temperature ----
   widget.addSpacer(6);
@@ -2007,7 +2010,7 @@ try {
   tx.font = Font.systemFont(13);
   tx.textColor = new Color("#e8e2d0");
   widget.addSpacer(4);
-  const src = widget.addText("出典: Wikipedia「" + (now.getMonth() + 1) + "月" + now.getDate() + "日」");
+  const src = widget.addLink("出典: Wikipedia「" + (now.getMonth() + 1) + "月" + now.getDate() + "日」 CC BY-SA 4.0", "https://ja.wikipedia.org/wiki/" + encodeURIComponent((now.getMonth() + 1) + "月" + now.getDate() + "日"));
   src.font = Font.systemFont(10);
   src.textColor = new Color("#8a8272");
 } catch (e) {
@@ -2047,6 +2050,9 @@ try {
   const sub = widget.addText("今日の降水確率（最大）");
   sub.font = Font.systemFont(11);
   sub.textColor = new Color("#7d94b8");
+  const credit = widget.addLink("Weather data by Open-Meteo.com", "https://open-meteo.com/");
+  credit.font = Font.systemFont(10);
+  credit.textColor = new Color("#7d94b8");
 } catch (e) {
   const err = widget.addText("天気を取得できませんでした");
   err.font = Font.systemFont(13);
@@ -2088,6 +2094,9 @@ try {
   const sub = widget.addText("降水 " + rain + "%・最高 " + Math.round(temp) + "℃・風 " + Math.round(wind) + "km/h");
   sub.font = Font.systemFont(11);
   sub.textColor = new Color("#7d94b8");
+  const credit = widget.addLink("Weather data by Open-Meteo.com", "https://open-meteo.com/");
+  credit.font = Font.systemFont(10);
+  credit.textColor = new Color("#7d94b8");
 } catch (e) {
   const err = widget.addText("天気を取得できませんでした");
   err.font = Font.systemFont(13);
@@ -2127,6 +2136,9 @@ try {
   const a = widget.addText(advice);
   a.font = Font.systemFont(12);
   a.textColor = new Color("#d8cfc2");
+  const credit = widget.addLink("Weather data by Open-Meteo.com", "https://open-meteo.com/");
+  credit.font = Font.systemFont(10);
+  credit.textColor = new Color("#d8cfc2");
 } catch (e) {
   const err = widget.addText("UVデータを取得できませんでした");
   err.font = Font.systemFont(13);
@@ -2173,6 +2185,9 @@ try {
   const sub = widget.addText("日の長さ " + Math.floor(len / 60) + "時間" + (len % 60) + "分");
   sub.font = Font.systemFont(12);
   sub.textColor = new Color("#d8cfc2");
+  const credit = widget.addLink("Weather data by Open-Meteo.com", "https://open-meteo.com/");
+  credit.font = Font.systemFont(10);
+  credit.textColor = new Color("#d8cfc2");
 } catch (e) {
   const err = widget.addText("太陽データを取得できませんでした");
   err.font = Font.systemFont(13);
@@ -3201,9 +3216,12 @@ try {
   c.font = Font.boldSystemFont(15);
   c.textColor = new Color(up ? "#86efac" : "#f87171");
   widget.addSpacer(4);
-  const sub = widget.addText("出典: CoinGecko（投資助言ではありません）");
+  const sub = widget.addText("投資助言ではありません");
   sub.font = Font.systemFont(11);
   sub.textColor = new Color("#a08b6d");
+  const credit = widget.addLink("Powered by CoinGecko API", "https://www.coingecko.com/en/api/");
+  credit.font = Font.systemFont(10);
+  credit.textColor = new Color("#a08b6d");
 } catch (e) {
   const err = widget.addText("価格を取得できませんでした");
   err.font = Font.systemFont(13);
@@ -3240,6 +3258,9 @@ try {
   const sub = widget.addText("金連動トークン（PAX Gold）経由の目安です");
   sub.font = Font.systemFont(10);
   sub.textColor = new Color("#8a8272");
+  const credit = widget.addLink("Powered by CoinGecko API", "https://www.coingecko.com/en/api/");
+  credit.font = Font.systemFont(10);
+  credit.textColor = new Color("#8a8272");
 } catch (e) {
   const err = widget.addText("価格を取得できませんでした");
   err.font = Font.systemFont(13);
@@ -3608,6 +3629,9 @@ try {
   const sub = widget.addText("気温 " + t.toFixed(1) + "℃ ・ 湿度 " + Math.round(rh) + "%");
   sub.font = Font.systemFont(12);
   sub.textColor = new Color("#c9b8a6");
+  const credit = widget.addLink("Weather data by Open-Meteo.com", "https://open-meteo.com/");
+  credit.font = Font.systemFont(10);
+  credit.textColor = new Color("#c9b8a6");
 } catch (e) {
   const err = widget.addText("データを取得できませんでした");
   err.font = Font.systemFont(13);

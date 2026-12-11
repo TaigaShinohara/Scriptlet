@@ -5,11 +5,11 @@ import android.content.Context
 import android.appwidget.AppWidgetManager
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.AppWidgetId
 import androidx.glance.appwidget.GlanceAppWidget
@@ -149,6 +149,11 @@ private fun lastGoodStore(context: Context) =
 
 abstract class BaseScriptletWidget : GlanceAppWidget() {
 
+    // The real cell size, so a canvas drawn wider than the widget can be
+    // scaled to fit. Nothing else depends on the size, so fixed steps (which
+    // only report a lower bound) had no use here.
+    override val sizeMode: SizeMode = SizeMode.Exact
+
     // Glance 1.1.1 marks AppWidgetId @RestrictTo(LIBRARY_GROUP), yet casting the
     // GlanceId to it is the only public way to learn which widget instance is
     // being rendered (Glance's own samples do exactly this) — hence the
@@ -235,7 +240,12 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
             Box(modifier = tapAction) {
                 when {
                     script != null && result is RunResult.Success -> {
-                        GlanceTree(result.tree, prepared.images, textScale = options.textScale)
+                        GlanceTree(
+                            result.tree,
+                            prepared.images,
+                            textScale = options.textScale,
+                            availableWidth = LocalSize.current.width.value - options.paddingDp * 2,
+                        )
                         if (prepared.stale) {
                             Box(
                                 modifier = GlanceModifier.fillMaxSize().padding(4.dp),
@@ -357,22 +367,13 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
 }
 
 /** Standard kind: 4×2. The original widget — existing placements keep working. */
-class ScriptletWidget : BaseScriptletWidget() {
-    override val sizeMode: SizeMode =
-        SizeMode.Responsive(setOf(DpSize(160.dp, 100.dp), DpSize(250.dp, 140.dp)))
-}
+class ScriptletWidget : BaseScriptletWidget()
 
 /** Small kind: 2×2, for one-glance numbers and clocks. */
-class ScriptletWidgetSmall : BaseScriptletWidget() {
-    override val sizeMode: SizeMode =
-        SizeMode.Responsive(setOf(DpSize(110.dp, 110.dp), DpSize(160.dp, 110.dp)))
-}
+class ScriptletWidgetSmall : BaseScriptletWidget()
 
 /** Large kind: 4×4, for calendars, charts and boards. */
-class ScriptletWidgetLarge : BaseScriptletWidget() {
-    override val sizeMode: SizeMode =
-        SizeMode.Responsive(setOf(DpSize(250.dp, 140.dp), DpSize(340.dp, 260.dp)))
-}
+class ScriptletWidgetLarge : BaseScriptletWidget()
 
 abstract class BaseScriptletWidgetReceiver : GlanceAppWidgetReceiver() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {

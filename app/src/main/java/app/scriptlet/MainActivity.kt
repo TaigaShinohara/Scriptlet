@@ -81,6 +81,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -93,6 +94,8 @@ import app.scriptlet.data.ScriptItem
 import app.scriptlet.data.ScriptStore
 import app.scriptlet.engine.AiStatus
 import app.scriptlet.engine.OnDeviceAi
+import app.scriptlet.ui.PublicLinks
+import app.scriptlet.ui.bundledDataSources
 import app.scriptlet.engine.RunResult
 import app.scriptlet.engine.SampleScripts
 import app.scriptlet.engine.ScriptEngine
@@ -1227,6 +1230,33 @@ internal fun HelpScreen(onBack: () -> Unit, onReplayOnboarding: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+
+            sectionHead("🔒", "プライバシーとデータの提供元", Tokens.Sky)
+            body("スクリプトは、書かれている接続先と通信します。同梱のサンプルは、次のサービスの公開データを使っています。")
+            val uriHandler = LocalUriHandler.current
+            for (source in bundledDataSources) {
+                TextButton(
+                    onClick = { runCatching { uriHandler.openUri(source.url) } },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(source.name, fontWeight = FontWeight.Bold)
+                        Text(
+                            source.usedFor,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            OutlinedButton(
+                onClick = { runCatching { uriHandler.openUri(PublicLinks.PRIVACY_POLICY) } },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("プライバシーポリシー") }
+            OutlinedButton(
+                onClick = { runCatching { uriHandler.openUri(PublicLinks.SUPPORT) } },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("サポート・お問い合わせ") }
 
             sectionHead("🔁", "最初から体験し直す", Tokens.Pink)
             Button(

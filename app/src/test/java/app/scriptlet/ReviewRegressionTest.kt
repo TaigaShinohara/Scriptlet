@@ -35,7 +35,10 @@ import app.scriptlet.widget.AnimLoopStep
 import app.scriptlet.widget.AnimWidgetReceiver
 import app.scriptlet.widget.WidgetKinds
 import app.scriptlet.widget.animLoopStep
+import app.scriptlet.ui.bundledDataSources
+import app.scriptlet.widget.canvasFitScale
 import app.scriptlet.widget.glanceChildGroups
+import app.scriptlet.widget.innerWidth
 import java.io.IOException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -289,5 +292,30 @@ class ReviewRegressionTest {
         return groups.flatMap { group ->
             if (group.size == 1) group else flattenGlanceGroups(group)
         }
+    }
+
+    @Test
+    fun canvasWiderThanTheWidgetShrinksAndSmallerOnesKeepTheirSize() {
+        // 300dp weather canvas in a 292dp wide widget with 14dp padding each side.
+        val root = WidgetNode(type = "widget", padding = listOf(14, 14, 14, 14))
+        val room = innerWidth(root, 292f, isRoot = true)
+        assertEquals(264f, room, 0f)
+        assertEquals(264f, 300 * canvasFitScale(300, room), 0.01f)
+        assertEquals(1f, canvasFitScale(120, room), 0f)
+        assertEquals(1f, canvasFitScale(300, 0f), 0f)
+        val fixed = WidgetNode(type = "stack", width = 100)
+        assertEquals(100f, innerWidth(fixed, 264f, isRoot = false), 0f)
+    }
+
+    @Test
+    fun everyServiceTheSamplesFetchFromIsCredited() {
+        val fetched = SampleScripts.all.flatMap { (_, code) ->
+            Regex("""https://(?:api\.|ja\.)?([a-z0-9-]+\.[a-z.]+)/[^"]*"(?:\s*\+|\)|;)""").findAll(code)
+                .map { it.groupValues[1] }.toList()
+        }.toSet() - setOf("nta.go.jp", "tax.metro.tokyo.lg.jp")
+        assertTrue(fetched.isNotEmpty())
+        fetched.forEach { host -> assertTrue(host, bundledDataSources.any { host in it.url }) }
+        val uncredited = SampleScripts.all.filter { (_, code) -> "api.open-meteo.com" in code && "Weather data by Open-Meteo.com" !in code }
+        assertEquals(emptyList<String>(), uncredited.map { it.first })
     }
 }
