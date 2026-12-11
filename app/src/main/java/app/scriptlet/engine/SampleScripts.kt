@@ -4,6 +4,9 @@ import java.security.MessageDigest
 
 object SampleScripts {
     /** Stable keys, index-aligned with [all]; used to seed new samples on upgrade without resurrecting deleted ones. */
+    // No health samples (medication, BMI, sleep, hydration and the like). They
+    // have to be declared as health features on Google Play, and a personal
+    // developer account was rejected for declaring them (2026-12-11, v0.30.2).
     val keys: List<String> = listOf(
         "showcase-weather",
         "quake",
@@ -37,7 +40,6 @@ object SampleScripts {
         "next-holiday",
         "birthday",
         "savings",
-        "water",
         "omikuji",
         "gacha",
         "level",
@@ -48,7 +50,6 @@ object SampleScripts {
         "date-only",
         "week-progress",
         "one-word",
-        "breathe",
         "life-days",
         "skyline",
         "sunset",
@@ -61,11 +62,9 @@ object SampleScripts {
         "gold",
         "spiral",
         "payday",
-        "stretch",
         "english",
         "kanji",
         "warikan",
-        "bmi",
         "reading",
         "discomfort",
         "cooking",
@@ -85,11 +84,8 @@ object SampleScripts {
         "topo",
         "bubbles",
         "tile-pattern",
-        "meds",
         "plant",
         "fridge",
-        "sleep-debt",
-        "eye-rest",
         "fortune-cookie",
         "lucky",
         "monster-egg",
@@ -144,7 +140,6 @@ object SampleScripts {
         "次の祝日まであと何日（2027年分まで収録）",
         "大切な日まであと何日（日付は書き換え式）",
         "目標までの貯金の進み具合（金額は書き換え式）",
-        "時刻から今日の水分の目安を表示",
         "日替わり運勢とラッキーアイテム",
         "1日1回のレア引き気分（日替わり）",
         "今年の経過日数＝あなたのレベル",
@@ -155,7 +150,6 @@ object SampleScripts {
         "月日と曜日だけを超大きく",
         "月〜日の7マスで今週の進み具合",
         "日替わりの短くてやさしい一文",
-        "円を見ながら呼吸を整える",
         "生まれてから何日目か（誕生日は書き換え式）",
         "ビル群と窓明かりを日替わり生成（ネット不要）",
         "時刻で色が変わるグラデーション（ネット不要）",
@@ -168,11 +162,9 @@ object SampleScripts {
         "金連動トークン経由の価格",
         "1,1,2,3,5…の黄金螺旋（ネット不要）",
         "毎月25日まであと何日か（ネット不要）",
-        "曜日ごとに部位が回るメニュー（ネット不要）",
         "例文つきで1日1語（ネット不要）",
         "読み・意味・成り立ちメモつき（ネット不要）",
         "合計と人数を書き換えて使う（ネット不要）",
-        "身長と体重を書き換えて使う（ネット不要）",
         "読んだページを書き換えて使う（ネット不要）",
         "東京の気温と湿度から計算",
         "主菜＋副菜＋汁物を日替わり提案（ネット不要）",
@@ -192,11 +184,8 @@ object SampleScripts {
         "架空の山の等高線アート",
         "深海の泡アート",
         "タイル模様のアート",
-        "次に飲む時刻と回数（時刻は書き換え式）",
         "次の水やり日までのカウント（書き換え式）",
         "中身のメモ（書き換え式）",
-        "ふだんの就寝・起床から睡眠時間を表示",
-        "20-20-20ルールのリマインダー",
         "日替わりのひとこと占い",
         "ラッキーナンバーとアイテム",
         "孵化までのカウントダウン",
@@ -245,7 +234,7 @@ object SampleScripts {
     val featuredKeys: Set<String> = setOf("showcase-weather", "quake", "fx-chart", "analog-clock")
 
     /** Newest preset batch (2026-11-25 batch 3); the feed shows them right after the featured ones. */
-    val freshKeys: Set<String> = setOf("kaleido", "rain-window", "topo", "bubbles", "tile-pattern", "meds", "plant", "fridge", "sleep-debt", "eye-rest", "fortune-cookie", "lucky", "monster-egg", "tide", "quake-count", "era", "seconds-today", "proverb", "math-drill", "pref", "constellation", "coffee", "dream", "gratitude", "chord", "deadline-radar", "seido-deadlines", "ai-hitokoto")
+    val freshKeys: Set<String> = setOf("kaleido", "rain-window", "topo", "bubbles", "tile-pattern", "plant", "fridge", "fortune-cookie", "lucky", "monster-egg", "tide", "quake-count", "era", "seconds-today", "proverb", "math-drill", "pref", "constellation", "coffee", "dream", "gratitude", "chord", "deadline-radar", "seido-deadlines", "ai-hitokoto")
 
     /**
      * The bundled templates seeded into the script list on first launch
@@ -294,7 +283,6 @@ object SampleScripts {
         "next-holiday" to listOf("🕐 時計と暦", "🧺 生活"),
         "birthday" to listOf("🧺 生活", "🕐 時計と暦"),
         "savings" to listOf("🧺 生活"),
-        "water" to listOf("🧺 生活"),
         "omikuji" to listOf("🎲 お遊び"),
         "gacha" to listOf("🎲 お遊び"),
         "level" to listOf("🎲 お遊び"),
@@ -305,7 +293,6 @@ object SampleScripts {
         "date-only" to listOf("🕐 時計と暦"),
         "week-progress" to listOf("🕐 時計と暦"),
         "one-word" to listOf("📚 ことば・学び"),
-        "breathe" to listOf("🧺 生活"),
         "life-days" to listOf("🕐 時計と暦", "🧺 生活"),
         "skyline" to listOf("🎨 アート"),
         "sunset" to listOf("🎨 アート"),
@@ -318,11 +305,9 @@ object SampleScripts {
         "gold" to listOf("📡 実データ"),
         "spiral" to listOf("🎨 アート"),
         "payday" to listOf("🧺 生活", "🕐 時計と暦"),
-        "stretch" to listOf("🧺 生活"),
         "english" to listOf("📚 ことば・学び"),
         "kanji" to listOf("📚 ことば・学び"),
         "warikan" to listOf("🧺 生活"),
-        "bmi" to listOf("🧺 生活"),
         "reading" to listOf("🧺 生活", "📚 ことば・学び"),
         "discomfort" to listOf("📡 実データ"),
         "cooking" to listOf("🧺 生活"),
@@ -342,11 +327,8 @@ object SampleScripts {
         "topo" to listOf("🎨 アート"),
         "bubbles" to listOf("🎨 アート"),
         "tile-pattern" to listOf("🎨 アート"),
-        "meds" to listOf("🧺 生活"),
         "plant" to listOf("🧺 生活"),
         "fridge" to listOf("🧺 生活"),
-        "sleep-debt" to listOf("🧺 生活"),
-        "eye-rest" to listOf("🧺 生活"),
         "fortune-cookie" to listOf("🎲 お遊び"),
         "lucky" to listOf("🎲 お遊び"),
         "monster-egg" to listOf("🎲 お遊び"),
@@ -2404,39 +2386,6 @@ left.font = Font.systemFont(12);
 left.textColor = new Color("#7d94b8");
 Script.setWidget(widget);
 """.trimIndent(),
-        "💧 水分チャージ" to """
-// プリセット: 水分チャージ（時刻から今日の水分の目安、ネット不要）
-// 1日2Lを目安に、起きている時間で割った「いま何杯目くらいか」の目安
-const now = new Date();
-const h = now.getHours() + now.getMinutes() / 60;
-const GOAL_CUPS = 8; // コップ8杯 ≒ 2L
-let target = 0;
-if (h >= 7 && h < 23) target = Math.min(GOAL_CUPS, Math.floor((h - 7) / 2) + 1);
-else if (h >= 23) target = GOAL_CUPS;
-const widget = new ListWidget();
-widget.backgroundColor = new Color("#0e2436");
-widget.setPadding(14, 14, 14, 14);
-const title = widget.addText("💧 水分チャージ");
-title.font = Font.boldSystemFont(14);
-title.textColor = new Color("#7cc7f0");
-widget.addSpacer(10);
-let cups = "";
-for (let i = 0; i < GOAL_CUPS; i++) cups += i < target ? "🟦" : "⬜";
-const row = widget.addText(cups);
-row.font = Font.systemFont(17);
-widget.addSpacer(6);
-const msg = h < 7 ? "おはようございます。朝の一杯から"
-  : target >= GOAL_CUPS ? "今日の目安は達成ペースです"
-  : "いま " + target + " 杯目のタイミングです";
-const m = widget.addText(msg);
-m.font = Font.boldSystemFont(15);
-m.textColor = new Color("#ffffff");
-widget.addSpacer(4);
-const sub = widget.addText("目安: 1日コップ8杯（約2L）。のどが渇く前に少しずつ");
-sub.font = Font.systemFont(11);
-sub.textColor = new Color("#7d94b8");
-Script.setWidget(widget);
-""".trimIndent(),
         "🎋 毎日おみくじ" to """
 // プリセット: 毎日おみくじ（日替わり運勢、ネット不要）
 // 日付シードなので、その日は何度見ても同じ結果（引き直しは明日）
@@ -2798,36 +2747,6 @@ widget.addSpacer(6);
 const sub = widget.addText((now.getMonth() + 1) + "/" + now.getDate() + " の言葉（毎日変わります）");
 sub.font = Font.systemFont(11);
 sub.textColor = new Color("#8f88a8");
-Script.setWidget(widget);
-""".trimIndent(),
-        "🌿 深呼吸" to """
-// プリセット: 深呼吸（円を見ながら呼吸を整える、ネット不要）
-// 更新した瞬間の秒で円の大きさが決まる。4秒吸って、4秒吐く目安
-const now = new Date();
-const cycle = (now.getSeconds() % 8) / 8; // 8秒サイクル
-const inhale = cycle < 0.5;
-const t = inhale ? cycle * 2 : (cycle - 0.5) * 2;
-const scale = inhale ? 0.45 + t * 0.55 : 1 - t * 0.55;
-const widget = new ListWidget();
-widget.backgroundColor = new Color("#0f2027");
-widget.setPadding(14, 14, 14, 14);
-const title = widget.addText("🌿 深呼吸");
-title.font = Font.boldSystemFont(14);
-title.textColor = new Color("#86efac");
-widget.addSpacer(8);
-const S = 150, C = S / 2;
-const cv = widget.addCanvas(S, S);
-cv.rect(0, 0, S, S, "#0f2027");
-cv.ring(C, C, 66, 1.2, 0, 360, "#2c4a4a");
-cv.circle(C, C, 60 * scale, inhale ? "#5ec8a8" : "#3d8fa8");
-cv.circle(C, C, 60 * scale * 0.55, inhale ? "#8fe3c3" : "#67b8cc");
-widget.addSpacer(6);
-const label = widget.addText(inhale ? "吸って…" : "吐いて…");
-label.font = Font.boldSystemFont(16);
-label.textColor = new Color("#ffffff");
-const sub = widget.addText("円に合わせて、ゆっくり4秒ずつ");
-sub.font = Font.systemFont(11);
-sub.textColor = new Color("#7fae8f");
 Script.setWidget(widget);
 """.trimIndent(),
         "🌱 人生カウンタ" to """
@@ -3349,42 +3268,6 @@ row.layoutHorizontally();
 row.addProgress(passed / PAYDAY, "#4ade80", "#1d2b22");
 Script.setWidget(widget);
 """.trimIndent(),
-        "🧘 日替わりストレッチ" to """
-// プリセット: 日替わりストレッチ（ネット不要）
-// 曜日ごとに部位が回る。無理のない範囲でどうぞ
-const MENU = [
-  { part: "首と肩", moves: ["首をゆっくり左右に倒す ×3", "肩を大きく回す 前後×5", "肩甲骨を寄せて5秒 ×3"], color: "#7cc7f0" },
-  { part: "背中", moves: ["両手を組んで前へ伸ばす 15秒", "椅子に座って体をひねる 左右", "猫のポーズで背中を丸める ×3"], color: "#ce9be8" },
-  { part: "腰", moves: ["仰向けで両膝を抱える 20秒", "膝を左右に倒す ゆっくり×4", "立って腰を回す 左右×5"], color: "#ffab7a" },
-  { part: "脚", moves: ["太もも前を伸ばす 左右20秒", "ふくらはぎ伸ばし 左右20秒", "足首を回す 左右×8"], color: "#86efac" },
-  { part: "胸と腕", moves: ["壁に手をついて胸を開く 15秒", "腕を胸の前で引く 左右15秒", "手首を反らす・曲げる ×5"], color: "#f78fb8" },
-  { part: "全身", moves: ["深呼吸しながら背伸び ×3", "前屈してだらんと揺れる 20秒", "その場で軽くジャンプ ×10"], color: "#facc15" },
-  { part: "目と顔", moves: ["目をぎゅっと閉じて開く ×5", "遠くと近くを交互に見る ×5", "口を大きく開けて閉じる ×5"], color: "#7dd3c8" },
-];
-const now = new Date();
-const item = MENU[now.getDay() % MENU.length];
-const widget = new ListWidget();
-widget.backgroundColor = new Color("#14181f");
-widget.setPadding(14, 14, 14, 14);
-const title = widget.addText("🧘 今日のストレッチ");
-title.font = Font.boldSystemFont(14);
-title.textColor = new Color("#ffffff");
-widget.addSpacer(6);
-const part = widget.addText("今日は「" + item.part + "」の日");
-part.font = Font.boldSystemFont(17);
-part.textColor = new Color(item.color);
-item.moves.forEach(function (mv) {
-  widget.addSpacer(4);
-  const t = widget.addText("・" + mv);
-  t.font = Font.systemFont(13);
-  t.textColor = new Color("#d5dbe7");
-});
-widget.addSpacer(4);
-const foot = widget.addText("痛みがあるときは無理しないでください");
-foot.font = Font.systemFont(11);
-foot.textColor = new Color("#8b93a5");
-Script.setWidget(widget);
-""".trimIndent(),
         "🔤 今日の英単語" to """
 // プリセット: 今日の英単語（ネット不要）
 // 1日1語。例文つきで、眺めるだけでも少しずつ増えていく
@@ -3522,43 +3405,6 @@ const tipText = collected > TOTAL
 const tip = widget.addText(tipText);
 tip.font = Font.systemFont(12);
 tip.textColor = new Color("#7fae8f");
-Script.setWidget(widget);
-""".trimIndent(),
-        "⚖️ BMIメーター" to """
-// プリセット: BMIメーター（ネット不要）
-// ↓ 身長と体重を書き換えて使ってください
-const HEIGHT_CM = 170;
-const WEIGHT_KG = 74;
-const m = HEIGHT_CM / 100;
-const bmi = WEIGHT_KG / (m * m);
-const target = 22 * m * m; // BMI 22 の体重
-let label, color;
-if (bmi < 18.5) { label = "やせ型"; color = "#7cc7f0"; }
-else if (bmi < 25) { label = "普通体重"; color = "#86efac"; }
-else if (bmi < 30) { label = "肥満（1度）"; color = "#ffab7a"; }
-else { label = "肥満（2度以上）"; color = "#f87171"; }
-const widget = new ListWidget();
-widget.backgroundColor = new Color("#141a24");
-widget.setPadding(14, 14, 14, 14);
-const title = widget.addText("⚖️ BMIメーター");
-title.font = Font.boldSystemFont(14);
-title.textColor = new Color("#ffffff");
-widget.addSpacer(8);
-const big = widget.addText(bmi.toFixed(1));
-big.font = Font.boldSystemFont(36);
-big.textColor = new Color(color);
-const lab = widget.addText(label + "（" + HEIGHT_CM + "cm / " + WEIGHT_KG + "kg）");
-lab.font = Font.systemFont(13);
-lab.textColor = new Color("#c3ccd9");
-widget.addSpacer(6);
-// 15〜35 をゲージにする
-const row = widget.addStack();
-row.layoutHorizontally();
-row.addProgress(Math.max(0, Math.min(1, (bmi - 15) / 20)), color, "#232c3d");
-widget.addSpacer(4);
-const foot = widget.addText("BMI 22 の目安体重は約 " + target.toFixed(1) + " kg");
-foot.font = Font.systemFont(11);
-foot.textColor = new Color("#8b93a5");
 Script.setWidget(widget);
 """.trimIndent(),
         "📚 読書メーター" to """
@@ -4145,18 +3991,6 @@ for(let gy=0;gy<5;gy++)for(let gx=0;gx<8;gx++){
 const s=widget.addText("タイルの並びは日替わり。");s.font=Font.systemFont(10);s.textColor=new Color("#888888");
 Script.setWidget(widget);
 """.trimIndent(),
-        "💊 薬の時間" to """
-// 💊 薬の時間（予定は下の TIMES を書き換え）
-const TIMES=["8:00","20:00"]; // 飲む時刻
-const now=new Date();const nowMin=now.getHours()*60+now.getMinutes();
-let next=null,done=0;
-for(const ts of TIMES){const pp=ts.split(":");const m=parseInt(pp[0],10)*60+parseInt(pp[1],10);if(m<=nowMin)done++;if(next===null&&m>nowMin)next=ts;}
-const widget=new ListWidget();widget.setPadding(12,14,12,14);
-const t=widget.addText("💊 薬の時間");t.font=Font.boldSystemFont(14);t.textColor=new Color("#0277bd");
-const b=widget.addText(next?("つぎは "+next):"今日の分はおわり");b.font=Font.boldSystemFont(24);
-const s=widget.addText("今日 "+done+" / "+TIMES.length+" 回ぶん過ぎました。時刻はスクリプト内の TIMES で変更できます");s.font=Font.systemFont(10);s.textColor=new Color("#888888");
-Script.setWidget(widget);
-""".trimIndent(),
         "🪴 水やりリズム" to """
 // 🪴 水やりリズム（水をあげた日は LAST に "2026-01-01" の形で。空なら初回実行日）
 const LAST="";            // 最後に水をあげた日
@@ -4182,29 +4016,6 @@ const widget=new ListWidget();widget.setPadding(12,14,12,14);
 const t=widget.addText("🧊 冷蔵庫メモ（"+ITEMS.length+"品）");t.font=Font.boldSystemFont(14);t.textColor=new Color("#0277bd");
 for(const it of ITEMS){const r=widget.addText("・"+it);r.font=Font.systemFont(14);}
 const s=widget.addText("中身はスクリプト内の ITEMS で書き換えられます");s.font=Font.systemFont(10);s.textColor=new Color("#888888");
-Script.setWidget(widget);
-""".trimIndent(),
-        "😴 睡眠の目安" to """
-// 😴 睡眠の目安（ふだんの時刻は下を書き換え）
-const WAKE=7;    // 起床時刻
-const SLEEP=24;  // 就寝時刻（24=0時、25=1時）
-const GOAL=7;    // 目標の睡眠時間
-const slept=(WAKE+24)-SLEEP;
-const debt=Math.max(0,GOAL-slept);
-const widget=new ListWidget();widget.setPadding(12,14,12,14);
-const t=widget.addText("😴 睡眠の目安");t.font=Font.boldSystemFont(14);t.textColor=new Color("#6a1b9a");
-const b=widget.addText("睡眠 "+slept+" 時間 / 目標 "+GOAL+" 時間");b.font=Font.boldSystemFont(19);
-widget.addProgress(Math.min(1,slept/GOAL),"#6a1b9a","#00000018");
-const s=widget.addText((debt>0?("あと "+debt+" 時間、長く眠れると理想的。"):"目標クリア。いいリズムです。")+"（時刻はスクリプト内で変更できます）");s.font=Font.systemFont(10);s.textColor=new Color("#888888");
-Script.setWidget(widget);
-""".trimIndent(),
-        "👀 目の休憩" to """
-// 👀 目の休憩（20-20-20 ルール）
-const widget=new ListWidget();widget.setPadding(12,14,12,14);
-const t=widget.addText("👀 目の休憩 20-20-20");t.font=Font.boldSystemFont(14);t.textColor=new Color("#0277bd");
-const steps=["20分 画面を見たら","20秒 休んで","20フィート（約6m）先を見る"];
-for(const st of steps){const r=widget.addText("・"+st);r.font=Font.systemFont(14);}
-const s=widget.addText("タップで開くたびに思い出す、小さな合図に。");s.font=Font.systemFont(10);s.textColor=new Color("#888888");
 Script.setWidget(widget);
 """.trimIndent(),
         "🥠 フォーチュンクッキー" to """
