@@ -94,6 +94,8 @@ import app.scriptlet.data.ScriptItem
 import app.scriptlet.data.ScriptStore
 import app.scriptlet.engine.AiStatus
 import app.scriptlet.engine.OnDeviceAi
+import app.scriptlet.ui.AiReport
+import app.scriptlet.ui.AiReportDialog
 import app.scriptlet.ui.PublicLinks
 import app.scriptlet.ui.bundledDataSources
 import app.scriptlet.engine.RunResult
@@ -1231,6 +1233,16 @@ internal fun HelpScreen(onBack: () -> Unit, onReplayOnboarding: () -> Unit) {
                 )
             }
 
+            body("AIが作る文章には、誤りや不適切な内容が含まれることがあります。気になる文章は、アプリの中から報告できます。")
+            var reportOpen by remember { mutableStateOf(false) }
+            OutlinedButton(
+                onClick = { reportOpen = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("AIの文章を報告") }
+            if (reportOpen) {
+                AiReportDialog(generated = OnDeviceAi.lastOutput, onDismiss = { reportOpen = false })
+            }
+
             sectionHead("🔒", "プライバシーとデータの提供元", Tokens.Sky)
             body("スクリプトは、書かれている接続先と通信します。同梱のサンプルは、次のサービスの公開データを使っています。")
             val uriHandler = LocalUriHandler.current
@@ -1626,6 +1638,13 @@ internal fun EditorScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (AiReport.usesAi(code)) {
+                        var reportOpen by remember { mutableStateOf(false) }
+                        TextButton(onClick = { reportOpen = true }) { Text("AIの文章を報告") }
+                        if (reportOpen) {
+                            AiReportDialog(generated = OnDeviceAi.lastOutput, onDismiss = { reportOpen = false })
+                        }
+                    }
                     if (r.logs.isNotEmpty()) {
                         Text("ログ", style = MaterialTheme.typography.titleSmall)
                         Text(r.logs.joinToString("\n"), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))

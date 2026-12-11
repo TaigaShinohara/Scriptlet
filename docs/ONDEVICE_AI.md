@@ -39,6 +39,13 @@ const text = await AI.generate("プロンプト");
 - ヘルプ画面（MainActivity の HelpScreen）に診断3点セット:
   状態を確認 / モデルを準備 / 生成を試す。
 
+## Google Playで配るための決まり（v0.30.2）
+
+- 対象年齢は18歳以上。ML Kit GenAIの追加規約が、18歳未満が使う可能性の高いアプリでの利用を禁じているため。
+- 生成した文章は、アプリを離れずに報告できること（Google Playの生成AIポリシー）。`ui/AiReport.kt` がGoogleフォームをダイアログの中に表示する。入口はヘルプの「端末AIの診断」と、`AI.generate` を使うスクリプトのプレビューの下。直近の生成文（`OnDeviceAi.lastOutput`、保存しない）を最初から入れておく。
+- フォームの質問を作り直すと項目番号（`entry.…`）が変わる。変えたら `AiReport` も直す。
+- ML Kitは識別子・診断・利用状況をGoogleへ送る。公開しているプライバシーポリシーとデータセーフティの回答を、これに合わせておく。
+
 ## ビルド設定の注意（ガイド最大の罠）
 
 - release の R8 は明示 OFF のまま（`isMinifyEnabled = false`）。ON にすると

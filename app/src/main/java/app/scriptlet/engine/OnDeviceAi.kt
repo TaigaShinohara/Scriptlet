@@ -97,6 +97,11 @@ object OnDeviceAi {
     var lastErrorDetail: String = ""
         private set
 
+    /** The latest generated text, so a report can start with it. Not saved. */
+    @Volatile
+    var lastOutput: String = ""
+        private set
+
     /** Retry wait between the two generation attempts; tests shrink it. */
     @Volatile
     var retryDelayMs: Long = 1_000L
@@ -154,6 +159,7 @@ object OnDeviceAi {
             try {
                 val text = client.generate(prompt)
                 cachedStatus = AiStatus.AVAILABLE
+                lastOutput = text
                 return text
             } catch (e: Exception) {
                 recordError(e)
@@ -171,6 +177,7 @@ object OnDeviceAi {
     internal fun resetForTest() {
         cachedStatus = null
         lastErrorDetail = ""
+        lastOutput = ""
     }
 
     const val MAX_PROMPT_CHARS = 4_000
