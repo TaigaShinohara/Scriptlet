@@ -23,7 +23,7 @@ const text = await AI.generate("プロンプト");
 
 - `engine/OnDeviceAi.kt` に全部集約:
   - `AiTextClient`（抽象）＋ `MlKitAiClient`（ML Kit GenAI Prompt
-    `com.google.mlkit:genai-prompt:1.0.0-beta5` の薄いラッパー）
+    `com.google.mlkit:genai-prompt:1.0.0` の薄いラッパー）
   - `OnDeviceAi`（状態機械）: 状態は AVAILABLE / NEEDS_DOWNLOAD /
     DOWNLOADING / UNAVAILABLE / CHECK_FAILED の5値（ガイドの4値＋
     ダウンロード中）。確定状態はプロセス内にキャッシュ。

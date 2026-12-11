@@ -107,7 +107,7 @@ dependencies {
     // Same version as the personal-color-check precedent. The release build
     // keeps R8 off (isMinifyEnabled = false above): R8 rewrites ML Kit
     // GenAI classes and generation then dies silently on real devices.
-    implementation("com.google.mlkit:genai-prompt:1.0.0-beta5")
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
     // JVM screenshot tests (see app/src/test): renders the real Compose
     // screens off-device so layout collapse / clipping is caught before
     // delivery. Goldens live in app/src/test/snapshots.
