@@ -263,7 +263,7 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
                         }
                     }
                     script != null && result is RunResult.Error -> Text(
-                        text = "エラー: ${result.message}" +
+                        text = "うまく出せませんでした。${result.message}" +
                             (result.line?.let { "（${it}行目）" } ?: ""),
                         style = fallbackStyle,
                         maxLines = 6,
@@ -271,13 +271,12 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
                     script != null -> Text("Scriptlet", style = fallbackStyle)
                     appWidgetId == null -> Text("Scriptlet", style = fallbackStyle)
                     prepared.mappedId == null -> Text(
-                        "未設定のウィジェットです。タップで表示するスクリプトを選べます。",
+                        "まだ何も入っていません。タップして、出すものを選んでください。",
                         style = fallbackStyle,
                         maxLines = 6,
                     )
                     else -> Text(
-                        "設定されたスクリプトが見つかりません（削除されたようです）。" +
-                            "タップで選び直せます。",
+                        "前に入っていたものが見つかりません。タップして選び直してください。",
                         style = fallbackStyle,
                         maxLines = 6,
                     )

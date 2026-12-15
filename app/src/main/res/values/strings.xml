@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Scriptlet</string>
-    <string name="widget_description">JavaScriptスクリプトの内容を表示するウィジェット</string>
-    <string name="widget_label_small">Scriptlet 小</string>
-    <string name="widget_label_large">Scriptlet 大</string>
-    <string name="widget_label_anim">Scriptlet アニメ（実験）</string>
-    <string name="widget_description_anim">Canvasスクリプトをアニメーション表示する実験用ウィジェット</string>
-    <string name="widget_description_small">小さなJavaScriptウィジェット（2×2）</string>
-    <string name="widget_description_large">大きなJavaScriptウィジェット（4×4）</string>
-    <string name="preview_subtitle">JSウィジェット</string>
-    <string name="preview_line_tasks">タスクや予定を表示</string>
+    <string name="widget_description">選んだ見本をホーム画面に表示します</string>
+    <string name="widget_label_small">小さめ</string>
+    <string name="widget_label_large">大きめ</string>
+    <string name="widget_label_anim">動く</string>
+    <string name="widget_description_anim">動く絵をホーム画面に表示します</string>
+    <string name="widget_description_small">小さめのカード（時計や一言）</string>
+    <string name="widget_description_large">大きめのカード（グラフや一覧）</string>
+    <string name="preview_subtitle">ホーム画面のカード</string>
+    <string name="preview_line_tasks">予定や天気を表示</string>
     <string name="preview_line_charts">グラフや達成率も</string>
-    <string name="preview_line_freedom">JavaScriptで自由に作れます</string>
+    <string name="preview_line_freedom">見本を選んで、すぐ置けます</string>
 </resources>

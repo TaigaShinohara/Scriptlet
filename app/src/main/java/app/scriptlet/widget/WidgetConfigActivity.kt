@@ -255,13 +255,13 @@ class WidgetConfigActivity : ComponentActivity() {
                     ) {
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            "表示するスクリプト",
+                            "出すもの",
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Spacer(Modifier.height(8.dp))
                         if (scripts.isEmpty()) {
                             Text(
-                                "スクリプトがありません。アプリでスクリプトを作ると、ここで選べるようになります。",
+                                "まだありません。見本から選ぶと、ここで選べます。",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -308,7 +308,7 @@ class WidgetConfigActivity : ComponentActivity() {
                         if (isAnim) {
                             Text("見た目", style = MaterialTheme.typography.titleLarge)
                             Text(
-                                "アニメはスクリプトの絵をそのまま出します。背景・余白・角丸・文字の大きさは、ここでは変えられません。",
+                                "動く絵は、そのまま出します。背景・余白・角丸・文字の大きさは、ここでは変えられません。決定すると、通知の許可を聞かれることがあります。",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 8.dp),

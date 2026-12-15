@@ -94,9 +94,9 @@ object AnimRenderer {
         val store = StoreProvider.get(context)
         val config = WidgetConfigStore(context)
         val mappedId = config.scriptIdFor(appWidgetId)
-            ?: return AnimOutcome.Still(placeholder(context, "タップで表示するスクリプトを選べます"))
+            ?: return AnimOutcome.Still(placeholder(context, "タップして、出すものを選んでください"))
         val script = store.scripts.value.firstOrNull { it.id == mappedId }
-            ?: return AnimOutcome.Still(placeholder(context, "スクリプトが見つかりません。タップで選び直せます"))
+            ?: return AnimOutcome.Still(placeholder(context, "前に入っていたものが見つかりません。タップして選び直してください"))
         val result = try {
             engine.runWithin(ANIM_RUN_BUDGET_MS, script.id, script.code, frame, elapsedMs)
         } catch (t: Throwable) {
@@ -106,7 +106,7 @@ object AnimRenderer {
             is RunResult.Success -> {
                 val canvas = soleCanvas(result.tree)
                     ?: return AnimOutcome.Still(
-                        placeholder(context, "アニメはCanvasだけのスクリプト専用です"),
+                        placeholder(context, "動くウィジェットは、絵を描く見本専用です"),
                     )
                 val bmp = CanvasRenderer.render(canvas.opsJson, canvas.width, canvas.height)
                     ?: return AnimOutcome.Failed

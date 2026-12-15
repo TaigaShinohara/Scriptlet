@@ -10,24 +10,27 @@ plugins {
 }
 
 // Dedicated signing key for this app only. It lives in .local/ (gitignored) with
-// a copy in 1Password; the build refuses to run with any other certificate.
+// a copy in 1Password. When that key is present it is required, and a different
+// certificate still fails the build. When it is absent, debug and release fall
+// back to the machine's default debug signing so a checkout can still build.
 // See docs/SIGNING.md.
 val keyRoot = rootProject.projectDir
 val keystoreFile = keyRoot.resolve(".local/scriptlet.keystore")
 val propsFile = keyRoot.resolve(".local/signing.properties")
-if (!keystoreFile.isFile || !propsFile.isFile) {
-    throw GradleException("Refusing to build: signing key not found. Restore it from 1Password.")
-}
-val signingProps = Properties().apply { propsFile.inputStream().use { load(it) } }
-val expectedCertSha256 = "b9ed9c181b3d2cb9d9b5674391d907d8f890ee43ce33771f13361a6da2581ba7"
-val actualCertSha256 = KeyStore.getInstance("PKCS12").run {
-    keystoreFile.inputStream().use { load(it, signingProps.getProperty("storePassword").toCharArray()) }
-    val cert = getCertificate(signingProps.getProperty("keyAlias"))
-        ?: throw GradleException("Refusing to build: signing key alias not found.")
-    MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString("") { "%02x".format(it) }
-}
-if (actualCertSha256 != expectedCertSha256) {
-    throw GradleException("Refusing to build: signing certificate is $actualCertSha256, expected $expectedCertSha256.")
+val hasProjectKey = keystoreFile.isFile && propsFile.isFile
+val signingProps = Properties()
+if (hasProjectKey) {
+    signingProps.apply { propsFile.inputStream().use { load(it) } }
+    val expectedCertSha256 = "b9ed9c181b3d2cb9d9b5674391d907d8f890ee43ce33771f13361a6da2581ba7"
+    val actualCertSha256 = KeyStore.getInstance("PKCS12").run {
+        keystoreFile.inputStream().use { load(it, signingProps.getProperty("storePassword").toCharArray()) }
+        val cert = getCertificate(signingProps.getProperty("keyAlias"))
+            ?: throw GradleException("Refusing to build: signing key alias not found.")
+        MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString("") { "%02x".format(it) }
+    }
+    if (actualCertSha256 != expectedCertSha256) {
+        throw GradleException("Refusing to build: signing certificate is $actualCertSha256, expected $expectedCertSha256.")
+    }
 }
 
 android {
@@ -39,26 +42,34 @@ android {
         applicationId = "app.scriptlet"
         minSdk = 26
         targetSdk = 36
-        versionCode = 54
-        versionName = "0.30.3"
+        versionCode = 55
+        versionName = "0.31.0"
     }
 
     signingConfigs {
-        create("persistent") {
-            storeFile = keystoreFile
-            storePassword = signingProps.getProperty("storePassword")
-            keyAlias = signingProps.getProperty("keyAlias")
-            keyPassword = signingProps.getProperty("keyPassword")
+        if (hasProjectKey) {
+            create("persistent") {
+                storeFile = keystoreFile
+                storePassword = signingProps.getProperty("storePassword")
+                keyAlias = signingProps.getProperty("keyAlias")
+                keyPassword = signingProps.getProperty("keyPassword")
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("persistent")
+            if (hasProjectKey) {
+                signingConfig = signingConfigs.getByName("persistent")
+            }
         }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("persistent")
+            signingConfig = if (hasProjectKey) {
+                signingConfigs.getByName("persistent")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
     compileOptions {

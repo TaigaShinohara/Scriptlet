@@ -6,7 +6,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -52,9 +52,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.scriptlet.EmojiTile
+import app.scriptlet.PlaceRequest
+import app.scriptlet.data.DeletedScript
 import app.scriptlet.data.ScriptStore
 import app.scriptlet.engine.SampleScripts
 import app.scriptlet.engine.WidgetNode
+import app.scriptlet.pinResultMessage
+import app.scriptlet.rememberWidgetPinner
 import app.scriptlet.splitLeadingEmoji
 import kotlinx.coroutines.launch
 import android.content.Context
@@ -86,7 +90,7 @@ import android.content.Context
  * them. The scroll state is hoisted to the app level so tab switches
  * keep the position.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun FeedScreen(
     store: ScriptStore,
@@ -94,6 +98,10 @@ internal fun FeedScreen(
     onOpenScript: (String) -> Unit,
     onOpenMySet: () -> Unit = {},
     onHelp: () -> Unit = {},
+    pendingPlace: PlaceRequest? = null,
+    onPendingPlaceHandled: () -> Unit = {},
+    undoDelete: DeletedScript? = null,
+    onUndoHandled: () -> Unit = {},
     initialPreviews: Map<String, WidgetNode>? = null,
 ) {
     val scripts by store.scripts.collectAsState()
@@ -116,6 +124,31 @@ internal fun FeedScreen(
     // here instead of silently changing state.
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var pinRequest by remember { mutableStateOf<PlaceRequest?>(null) }
+    val pinWidget = rememberWidgetPinner { ok ->
+        scope.launch {
+            snackbarHostState.showSnackbar(
+                message = pinResultMessage(ok),
+                duration = if (ok) SnackbarDuration.Short else SnackbarDuration.Long,
+            )
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(pendingPlace) {
+        if (pendingPlace != null) {
+            pinRequest = pendingPlace
+            onPendingPlaceHandled()
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(undoDelete) {
+        val pending = undoDelete ?: return@LaunchedEffect
+        val r = snackbarHostState.showSnackbar(
+            message = "『" + pending.item.name + "』を削除しました",
+            actionLabel = "元に戻す",
+            duration = SnackbarDuration.Long,
+        )
+        if (r == SnackbarResult.ActionPerformed) store.restore(pending)
+        onUndoHandled()
+    }
     fun toggleBookmark(key: String) {
         bookmarks = if (key in bookmarks) bookmarks - key else bookmarks + key
         bookmarkPrefs.edit().putStringSet("keys", bookmarks).apply()
@@ -130,12 +163,30 @@ internal fun FeedScreen(
         }
     }
 
+    val pendingPin = pinRequest
+    if (pendingPin != null) {
+        app.scriptlet.PinKindDialog(
+            scriptName = pendingPin.name,
+            code = pendingPin.code,
+            onDismiss = { pinRequest = null },
+            onConfirm = { kind ->
+                pinRequest = null
+                val existing = scripts.firstOrNull { it.code == pendingPin.code }
+                val id = existing?.id ?: store.create(pendingPin.name, pendingPin.code, pendingPin.desc).id
+                pinWidget(id, kind)
+            },
+        )
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("フィード") },
+                title = { Text("見本") },
                 actions = {
+                    androidx.compose.material3.TextButton(onClick = onOpenMySet) {
+                        Text("わたしの", fontWeight = FontWeight.Bold)
+                    }
                     androidx.compose.material3.IconButton(onClick = onHelp) {
                         Text(
                             "？",
@@ -147,13 +198,6 @@ internal fun FeedScreen(
                 },
             )
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onOpenMySet,
-                icon = { Text("📚") },
-                text = { Text("マイセット", fontWeight = FontWeight.Bold) },
-            )
-        },
     ) { padding ->
         LazyColumn(
             state = listState,
@@ -162,17 +206,15 @@ internal fun FeedScreen(
                 start = Tokens.ScreenPadding,
                 end = Tokens.ScreenPadding,
                 top = Tokens.ScreenPadding,
-                // Room so the last card scrolls clear of the floating
-                // my-set button.
-                bottom = 96.dp,
+                bottom = Tokens.ScreenPadding,
             ),
             verticalArrangement = Arrangement.spacedBy(Tokens.ItemSpacing),
         ) {
             item {
                 Column {
-                    Row(
-                        modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         FilterChip(
                             selected = filter == "all",
@@ -182,7 +224,7 @@ internal fun FeedScreen(
                         FilterChip(
                             selected = filter == "bm",
                             onClick = { filter = "bm" },
-                            label = { Text("🔖 ブックマーク (" + bookmarks.size + ")") },
+                            label = { Text("お気に入り (" + bookmarks.size + ")") },
                         )
                         for (tag in SampleScripts.tagOrder) {
                             val count = SampleScripts.tags.values.count { tag in it }
@@ -204,7 +246,7 @@ internal fun FeedScreen(
                 item {
                     Text(
                         if (filter == "bm") {
-                            "まだブックマークがありません。カードの「🔖 保存」で集められます。"
+                            "まだお気に入りがありません。カードの「お気に入り」で集められます。"
                         } else {
                             "このジャンルのものはまだありません。"
                         },
@@ -230,27 +272,14 @@ internal fun FeedScreen(
                     desc = desc,
                     seed = key,
                     previewTree = previews?.get(key),
-                    added = existing != null,
                     bookmarked = key in bookmarks,
                     tags = SampleScripts.tags[key] ?: emptyList(),
                     onToggleBookmark = { toggleBookmark(key) },
-                    onAction = {
-                        if (existing != null) {
-                            onOpenScript(existing.id)
-                        } else {
-                            val item = store.create(name, code, desc)
-                            scope.launch {
-                                val r = snackbarHostState.showSnackbar(
-                                    message = "『" + splitLeadingEmoji(name).second + "』をマイセットに追加しました",
-                                    actionLabel = "開く",
-                                    duration = SnackbarDuration.Short,
-                                )
-                                if (r == SnackbarResult.ActionPerformed) {
-                                    onOpenScript(item.id)
-                                }
-                            }
-                        }
+                    onOpen = {
+                        val item = existing ?: store.create(name, code, desc)
+                        onOpenScript(item.id)
                     },
+                    onPlace = { pinRequest = PlaceRequest(name, code, desc) },
                 )
               }
             }
@@ -264,11 +293,11 @@ private fun FeedCard(
     desc: String,
     seed: String,
     previewTree: WidgetNode?,
-    added: Boolean,
     bookmarked: Boolean,
     tags: List<String> = emptyList(),
     onToggleBookmark: () -> Unit,
-    onAction: () -> Unit,
+    onOpen: () -> Unit,
+    onPlace: () -> Unit,
 ) {
     val (_, restName) = splitLeadingEmoji(name)
     Card(
@@ -300,7 +329,7 @@ private fun FeedCard(
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
                     Text(
-                        "サンプル表示",
+                        "イメージ",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -345,31 +374,18 @@ private fun FeedCard(
                 }
             }
             Spacer(Modifier.height(Tokens.ItemSpacing))
+            Button(onClick = onPlace, modifier = Modifier.fillMaxWidth()) {
+                Text("ホーム画面に置く", fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(modifier = Modifier.weight(1f)) {
-                    AnimatedContent(
-                        targetState = added,
-                        transitionSpec = {
-                            fadeIn(tween(Motion.MEDIUM1, easing = Motion.StandardDecelerate)) togetherWith
-                                fadeOut(tween(Motion.SHORT4, easing = Motion.StandardAccelerate))
-                        },
-                        label = "addButton",
-                    ) { isAdded ->
-                        if (isAdded) {
-                            OutlinedButton(onClick = onAction, modifier = Modifier.fillMaxWidth()) {
-                                Text("追加済み（開く）", fontWeight = FontWeight.Bold)
-                            }
-                        } else {
-                            Button(onClick = onAction, modifier = Modifier.fillMaxWidth()) {
-                                Text("入れる", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
+                OutlinedButton(onClick = onOpen, modifier = Modifier.weight(1f)) {
+                    Text("中身を見る")
                 }
                 Spacer(Modifier.size(8.dp))
-                OutlinedButton(onClick = onToggleBookmark) {
+                OutlinedButton(onClick = onToggleBookmark, modifier = Modifier.weight(1f)) {
                     Text(
-                        if (bookmarked) "🔖 済み" else "🔖 保存",
+                        if (bookmarked) "お気に入り済" else "お気に入り",
                         fontWeight = if (bookmarked) FontWeight.Bold else FontWeight.Normal,
                     )
                 }
