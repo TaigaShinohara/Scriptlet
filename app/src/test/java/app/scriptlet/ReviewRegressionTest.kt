@@ -235,7 +235,7 @@ class ReviewRegressionTest {
     fun deletedScriptIsNamedDifferentlyFromAnUnconfiguredWidget() {
         assertEquals("天気", placedWidgetCaption("id", "天気"))
         assertEquals("削除されたので選び直してください", placedWidgetCaption("missing", null))
-        assertEquals("未設定（スクリプトが選ばれていません）", placedWidgetCaption(null, null))
+        assertEquals("まだ何も選ばれていません", placedWidgetCaption(null, null))
     }
 
     @Test

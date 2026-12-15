@@ -119,8 +119,7 @@ class ScreenshotTest {
             ScriptletTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     OnboardingScreen(
-                        engine = ScriptEngine(store),
-                        onFinish = { _, _, _ -> },
+                        onPlace = { _, _, _ -> },
                         onSkip = {},
                     )
                 }

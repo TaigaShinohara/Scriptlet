@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -101,7 +102,6 @@ import app.scriptlet.ui.bundledDataSources
 import app.scriptlet.engine.RunResult
 import app.scriptlet.engine.SampleScripts
 import app.scriptlet.engine.ScriptEngine
-import app.scriptlet.engine.existingTemplateId
 import app.scriptlet.engine.scriptWantsAnimation
 import app.scriptlet.ui.Tokens
 import app.scriptlet.ui.WidgetPreview
@@ -217,7 +217,14 @@ fun scriptSummary(item: ScriptItem): String =
 internal fun placedWidgetCaption(mappedId: String?, scriptName: String?): String = when {
     scriptName != null -> scriptName
     mappedId != null -> "削除されたので選び直してください"
-    else -> "未設定（スクリプトが選ばれていません）"
+    else -> "まだ何も選ばれていません"
+}
+
+/** What the snackbar says after asking the home screen to place a widget. */
+internal fun pinResultMessage(accepted: Boolean): String = if (accepted) {
+    "ホーム画面の確認を押すと、置けます"
+} else {
+    "このホーム画面は、アプリから直接置けません。ホーム画面を長押しして、「ウィジェット」から Scriptlet を選んでください。"
 }
 
 /** Which home-screen widget a script is pinned onto. */
@@ -226,10 +233,10 @@ internal enum class HomeWidgetKind(
     val detail: String,
     val receiver: Class<*>,
 ) {
-    SMALL("小", "幅の狭いウィジェット", app.scriptlet.widget.ScriptletWidgetSmallReceiver::class.java),
-    STANDARD("標準", "いつもの 4×2", ScriptletWidgetReceiver::class.java),
-    LARGE("大", "幅の広いウィジェット", app.scriptlet.widget.ScriptletWidgetLargeReceiver::class.java),
-    ANIM("アニメ", "ゆらゆら動く専用", app.scriptlet.widget.AnimWidgetReceiver::class.java),
+    SMALL("小さめ", "時計や一言むき", app.scriptlet.widget.ScriptletWidgetSmallReceiver::class.java),
+    STANDARD("ふつう", "天気や予定むき", ScriptletWidgetReceiver::class.java),
+    LARGE("大きめ", "グラフや一覧むき", app.scriptlet.widget.ScriptletWidgetLargeReceiver::class.java),
+    ANIM("動く", "動く絵むき。通知の許可を聞かれます", app.scriptlet.widget.AnimWidgetReceiver::class.java),
 }
 
 /** Asks the launcher to pin a widget for [scriptId] and binds it via [PinWidgetReceiver] when placed. */
@@ -261,7 +268,7 @@ internal fun requestPinWidget(context: Context, scriptId: String, kind: HomeWidg
  * animation widget is being added. The pin goes ahead whatever the answer.
  */
 @Composable
-private fun rememberWidgetPinner(onResult: (Boolean) -> Unit): (String, HomeWidgetKind) -> Unit {
+internal fun rememberWidgetPinner(onResult: (Boolean) -> Unit): (String, HomeWidgetKind) -> Unit {
     val context = LocalContext.current
     val pin = { id: String, kind: HomeWidgetKind -> onResult(requestPinWidget(context, id, kind)) }
     // Absent in screenshot tests, which have no Activity behind them.
@@ -301,7 +308,7 @@ internal fun PinKindDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ホーム画面に追加") },
+        title = { Text("ホーム画面に置く") },
         text = {
             Column {
                 Text("「$scriptName」を、どの大きさで置きますか。")
@@ -326,7 +333,7 @@ internal fun PinKindDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(selected) }) { Text("追加する") }
+            TextButton(onClick = { onConfirm(selected) }) { Text("置く") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("やめる") }
@@ -358,11 +365,15 @@ fun refreshWidgetsAsync(context: Context) {
     }
 }
 
+internal data class PlaceRequest(val name: String, val code: String, val desc: String)
+
 internal class ScriptletSession : ViewModel() {
     var editor by mutableStateOf<EditorDraft?>(null)
     var showMySet by mutableStateOf(false)
     var showHelp by mutableStateOf(false)
     var replayOnboarding by mutableStateOf(false)
+    var pendingPlace by mutableStateOf<PlaceRequest?>(null)
+    var undoDelete by mutableStateOf<app.scriptlet.data.DeletedScript?>(null)
 }
 
 // Keep the draft in the screen value, so the outgoing animation can finish
@@ -390,7 +401,9 @@ private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine, session: Scri
     }
     // First launch (per onboarding version): show the onboarding before the
     // list. Completing or skipping records the version and never shows again.
-    var onboardingDone by remember { mutableStateOf(prefs.getInt("onboarding_version", 0) >= 3) }
+    var onboardingDone by remember {
+        mutableStateOf(app.scriptlet.ui.isOnboardingComplete(prefs.getInt("onboarding_version", 0)))
+    }
     val feedListState = androidx.compose.foundation.lazy.rememberLazyListState()
     fun openScript(id: String) {
         session.editor = store.scripts.value.firstOrNull { it.id == id }?.let(::EditorDraft)
@@ -443,18 +456,11 @@ private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine, session: Scri
     ) { currentScreen ->
         when (currentScreen) {
             AppScreen.Page.Onboarding -> app.scriptlet.ui.OnboardingScreen(
-                engine = engine,
-                onFinish = { name, code, desc ->
+                onPlace = { name, code, desc ->
                     prefs.edit().putInt("onboarding_version", 3).apply()
                     onboardingDone = true
                     session.replayOnboarding = false
-                    val existingId = existingTemplateId(store.scripts.value, name, code)
-                    val existing = existingId?.let { id -> store.scripts.value.firstOrNull { it.id == id } }
-                    session.editor = if (existing != null) {
-                        EditorDraft(existing)
-                    } else {
-                        EditorDraft(null, name, code, desc)
-                    }
+                    session.pendingPlace = PlaceRequest(name, code, desc)
                 },
                 onSkip = {
                     prefs.edit().putInt("onboarding_version", 3).apply()
@@ -475,6 +481,8 @@ private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine, session: Scri
                 onNew = { name, code, desc -> session.editor = EditorDraft(null, name, code, desc) },
                 onHelp = { session.showHelp = true },
                 onBack = { session.showMySet = false },
+                undoDelete = session.undoDelete,
+                onUndoHandled = { session.undoDelete = null },
             )
             AppScreen.Page.Feed -> app.scriptlet.ui.FeedScreen(
                 store = store,
@@ -482,6 +490,10 @@ private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine, session: Scri
                 onOpenScript = ::openScript,
                 onOpenMySet = { session.showMySet = true },
                 onHelp = { session.showHelp = true },
+                pendingPlace = session.pendingPlace,
+                onPendingPlaceHandled = { session.pendingPlace = null },
+                undoDelete = session.undoDelete,
+                onUndoHandled = { session.undoDelete = null },
             )
             is AppScreen.Edit -> {
                 val editor = currentScreen.draft
@@ -504,6 +516,7 @@ private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine, session: Scri
                     onBack = {
                         if (session.editor === editor) session.editor = null
                     },
+                    onDeleted = { session.undoDelete = it },
                 )
             }
         }
@@ -514,7 +527,15 @@ private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine, session: Scri
 @Composable
 // internal (not private) so the JVM screenshot tests in this module can
 // render the real screen; no behaviour change.
-internal fun ListScreen(store: ScriptStore, onOpen: (String) -> Unit, onNew: (String, String, String) -> Unit, onHelp: () -> Unit, onBack: () -> Unit = {}) {
+internal fun ListScreen(
+    store: ScriptStore,
+    onOpen: (String) -> Unit,
+    onNew: (String, String, String) -> Unit,
+    onHelp: () -> Unit,
+    onBack: () -> Unit = {},
+    undoDelete: app.scriptlet.data.DeletedScript? = null,
+    onUndoHandled: () -> Unit = {},
+) {
     val context = LocalContext.current
     val scripts by store.scripts.collectAsState()
     // Placed-widget manager data: every widget instance on the home screen
@@ -543,9 +564,9 @@ internal fun ListScreen(store: ScriptStore, onOpen: (String) -> Unit, onNew: (St
         } else {
             val still = WidgetKinds.receiverClasses.flatMap { cls ->
                 val kindLabel = when (cls.simpleName) {
-                    "ScriptletWidgetSmallReceiver" -> "小"
-                    "ScriptletWidgetLargeReceiver" -> "大"
-                    else -> "標準"
+                    "ScriptletWidgetSmallReceiver" -> "小さめ"
+                    "ScriptletWidgetLargeReceiver" -> "大きめ"
+                    else -> "ふつう"
                 }
                 manager.getAppWidgetIds(ComponentName(context, cls)).map { id ->
                     Triple(id, kindLabel, config.scriptIdFor(id))
@@ -553,7 +574,7 @@ internal fun ListScreen(store: ScriptStore, onOpen: (String) -> Unit, onNew: (St
             }
             val anim = manager.getAppWidgetIds(
                 ComponentName(context, app.scriptlet.widget.AnimWidgetReceiver::class.java),
-            ).map { id -> Triple(id, "アニメ", config.scriptIdFor(id)) }
+            ).map { id -> Triple(id, "動く", config.scriptIdFor(id)) }
             still + anim
         }
     }
@@ -568,14 +589,23 @@ internal fun ListScreen(store: ScriptStore, onOpen: (String) -> Unit, onNew: (St
     val pinWidget = rememberWidgetPinner { ok ->
         scope.launch {
             snackbarHostState.showSnackbar(
-                message = if (ok) {
-                    "ホーム画面への追加を確認してください"
-                } else {
-                    "この端末のランチャーではアプリからの追加に対応していません"
-                },
+                message = pinResultMessage(ok),
                 duration = if (ok) SnackbarDuration.Short else SnackbarDuration.Long,
             )
         }
+    }
+    LaunchedEffect(undoDelete) {
+        val pending = undoDelete ?: return@LaunchedEffect
+        val r = snackbarHostState.showSnackbar(
+            message = "『" + pending.item.name + "』を削除しました",
+            actionLabel = "元に戻す",
+            duration = SnackbarDuration.Long,
+        )
+        if (r == SnackbarResult.ActionPerformed) {
+            store.restore(pending)
+            refreshWidgetsAsync(context)
+        }
+        onUndoHandled()
     }
 
     val pinning = pinItem
@@ -595,11 +625,11 @@ internal fun ListScreen(store: ScriptStore, onOpen: (String) -> Unit, onNew: (St
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("マイセット") },
+                title = { Text("わたしの") },
                 navigationIcon = {
                     TextButton(onClick = onBack) {
                         Text(
-                            "← フィード",
+                            "← 見本",
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
                         )
@@ -740,7 +770,7 @@ internal fun ListScreen(store: ScriptStore, onOpen: (String) -> Unit, onNew: (St
             if (scripts.isEmpty()) {
                 item {
                     Text(
-                        "スクリプトがありません。＋から作成できます。",
+                        "まだありません。見本から選んで、ホーム画面に置けます。",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -763,7 +793,7 @@ internal fun ListScreen(store: ScriptStore, onOpen: (String) -> Unit, onNew: (St
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Text(
-                        "新しいスクリプト",
+                        "新しく作る",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
@@ -835,10 +865,10 @@ internal fun ListScreen(store: ScriptStore, onOpen: (String) -> Unit, onNew: (St
                                 modifier = Modifier.padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                EmojiTile(name = "📰 フィード", seed = "feed", size = 40.dp, emojiSize = 20)
+                                EmojiTile(name = "🌤 見本", seed = "feed", size = 40.dp, emojiSize = 20)
                                 Spacer(Modifier.size(Tokens.ItemSpacing))
                                 Column {
-                                    Text("ほかのサンプルはフィードで", style = MaterialTheme.typography.titleMedium)
+                                    Text("ほかの見本を見る", style = MaterialTheme.typography.titleMedium)
                                     Text(
                                         "カードを眺めながら選べます（全" + SampleScripts.all.size + "本）",
                                         style = MaterialTheme.typography.bodyMedium,
@@ -1040,11 +1070,11 @@ internal fun HelpScreen(onBack: () -> Unit, onReplayOnboarding: () -> Unit) {
             }
 
             sectionHead("🧭", "基本の流れ（3ステップ）", Tokens.Pink)
-            stepRow(1, "フィードで選ぶ", "気に入ったものを「入れる」と、あなたのスクリプトに加わります")
+            stepRow(1, "見本を選ぶ", "気に入ったカードの「ホーム画面に置く」を押します")
             stepArrow()
-            stepRow(2, "実行して確かめる", "編集画面で「▶ 実行プレビュー」を押す")
+            stepRow(2, "大きさを選ぶ", "小さめ・ふつう・大きめから選んで、「置く」を押します")
             stepArrow()
-            stepRow(3, "ホーム画面に置く", "「ホーム画面に追加」を押し、ホームアプリの確認画面で追加します。見た目はマイセットの「設定する」から変更できます。")
+            stepRow(3, "ホーム画面で確認する", "確認を押すと置けます。中身は「中身を見る」、見た目は「設定する」から変えられます。")
 
             sectionHead("🔄", "ウィジェットが更新されるタイミング", Tokens.Sky)
             Row(horizontalArrangement = Arrangement.spacedBy(Tokens.ItemSpacing)) {
@@ -1053,7 +1083,7 @@ internal fun HelpScreen(onBack: () -> Unit, onReplayOnboarding: () -> Unit) {
             }
             troubleRow("💡", Tokens.Sky, "時計などに表示される時刻は「更新された時点」のものです。")
 
-            sectionHead("✏️", "スクリプトの書き方", Tokens.Purple)
+            sectionHead("✏️", "中身の書き方", Tokens.Purple)
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(Tokens.CardRadius),
@@ -1146,7 +1176,7 @@ internal fun HelpScreen(onBack: () -> Unit, onReplayOnboarding: () -> Unit) {
             ) { Text(if (promptCopied) "✓ コピーしました" else "📋 プロンプトをコピー") }
 
             sectionHead("🛠", "うまくいかないとき", Tokens.Orange)
-            troubleRow("🧭", Tokens.Pink, "エラーは行番号つきで表示されます。その行を見直してみてください。")
+            troubleRow("🧭", Tokens.Pink, "うまく出せないときは、行の番号が出ます。その近くを見てください。")
             troubleRow("🔒", Tokens.Sky, "fetch は https の公開アドレスだけ使えます。自宅の機器や端末の中のアドレスにはつながりません。失敗は例外になり、成功したときの status はサーバの番号です。通信が不安定なときは、もう一度実行すると通ることがあります。")
             troubleRow("⏱", Tokens.Purple, "実行が長く終わらないときは、40秒でいったん区切ってエラーを表示します。詰まった実行は裏側で自動的に切り替わるので、少し待ってからもう一度押してください。")
             troubleRow("🧩", Tokens.Orange, "ウィジェットが「未設定」と出るときは、そのウィジェットをタップすると設定画面が開きます。削除して追加し直す必要はありません。一覧の上の「ホーム画面のウィジェット」からも設定できます。")
@@ -1274,7 +1304,7 @@ internal fun HelpScreen(onBack: () -> Unit, onReplayOnboarding: () -> Unit) {
             Button(
                 onClick = onReplayOnboarding,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("オンボーディングをもう一度見る") }
+            ) { Text("最初の案内をもう一度見る") }
 
             Text(
                 "Scriptlet" + if (versionName.isNotEmpty()) " v$versionName" else "",
@@ -1334,7 +1364,7 @@ private fun ScriptCard(
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 // No 「開く」 item: tapping the card itself opens it — the
                 // same action in two places is duplication (noise audit).
-                DropdownMenuItem(text = { Text("ホーム画面に追加") }, onClick = { menuOpen = false; onPin() })
+                DropdownMenuItem(text = { Text("ホーム画面に置く") }, onClick = { menuOpen = false; onPin() })
                 DropdownMenuItem(text = { Text("複製") }, onClick = { menuOpen = false; onDuplicate() })
                 DropdownMenuItem(text = { Text("名前を変更") }, onClick = { menuOpen = false; renameText = item.name; renameOpen = true })
                 DropdownMenuItem(text = { Text("削除") }, onClick = { menuOpen = false; deleteOpen = true })
@@ -1385,6 +1415,8 @@ internal fun EditorScreen(
     draft: EditorDraft,
     active: Boolean = true,
     onBack: () -> Unit,
+    onDeleted: (app.scriptlet.data.DeletedScript) -> Unit = {},
+    initialResult: RunResult? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1393,10 +1425,14 @@ internal fun EditorScreen(
     var name by draft::name
     var code by draft::code
     var running by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf(initialResult) }
     var editorMenu by remember { mutableStateOf(false) }
     var pasteNote by remember { mutableStateOf<String?>(null) }
-    var result by remember { mutableStateOf<RunResult?>(null) }
     var askPin by remember { mutableStateOf(false) }
+    var showCode by rememberSaveable {
+        mutableStateOf(app.scriptlet.engine.editorOpensOnTheWriting(draft.code))
+    }
+    var bundled by remember { mutableStateOf<Map<String, app.scriptlet.engine.WidgetNode>?>(null) }
     var bigPreview by remember { mutableStateOf<RunResult.Success?>(null) }
     var pendingPaste by remember { mutableStateOf<String?>(null) }
     var deleteConfirm by remember { mutableStateOf(false) }
@@ -1443,6 +1479,10 @@ internal fun EditorScreen(
 
     fun isDirty(): Boolean = name != savedName || code != savedCode
 
+    LaunchedEffect(Unit) {
+        bundled = app.scriptlet.ui.FeedPreviews.load(context)
+    }
+
     fun backWithSave() {
         if (!active) return
         if (isDirty()) save()
@@ -1469,7 +1509,7 @@ internal fun EditorScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("スクリプト編集") },
+                title = { Text("ウィジェット") },
                 navigationIcon = { TextButton(onClick = { backWithSave() }) { Text("← 戻る") } },
                 actions = {
                     IconButton(onClick = { editorMenu = true }) {
@@ -1490,103 +1530,11 @@ internal fun EditorScreen(
                 },
             )
         },
-    ) { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(Tokens.ItemSpacing),
-        ) {
-            // Noise audit (2026-11-22): the procedure hint line is gone.
-            // It re-stated the onboarding steps and the help flow on every
-            // editor visit; the two buttons below already show the order.
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("スクリプト名") },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = code,
-                onValueChange = { code = it },
-                label = { Text("JavaScript") },
-                modifier = Modifier.fillMaxWidth().height(340.dp),
-                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                // The code sits on a soft rounded "paper" (ART_DIRECTION v2):
-                // monospace stays inside the paper, the frame stays friendly.
-                shape = RoundedCornerShape(20.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                ),
-            )
-            // Noise audit (2026-11-22): no standing status row. "✓ 保存済み"
-            // was a just-in-case display and the character count measured
-            // without helping; the unsaved state is the only one worth
-            // surfacing, so it appears only while dirty (post-hoc display).
-            if (isDirty()) {
-                Text(
-                    "未保存（実行か戻るで保存されます）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            pasteNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    enabled = !running,
-                    onClick = {
-                        // Previewing must not rewrite an unchanged script.
-                        val id = if (currentId == null || isDirty()) save() else currentId!!
-                        running = true
-                        // Keep the previous preview on screen while re-running,
-                        // and always restore the button — a run that throws or
-                        // stalls must surface as an error, never a dead button.
-                        scope.launch {
-                            try {
-                                result = engine.runWithin(40_000, id, code) ?: RunResult.Error(
-                                    "実行が40秒以内に終わりませんでした。通信や処理が詰まっている可能性があります。もう一度押してください。",
-                                    null, emptyList(),
-                                )
-                            } catch (e: Exception) {
-                                result = RunResult.Error("実行に失敗しました: ${e.message}", null, emptyList())
-                            } finally {
-                                running = false
-                            }
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    if (running) {
-                        // A spinning indicator, not just greyed text: a run
-                        // that takes seconds must visibly read as "working"
-                        // (user direction, 2026-11-15).
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("実行中…")
-                    } else {
-                        Text("▶ 実行プレビュー")
-                    }
-                }
-                OutlinedButton(
-                    onClick = { askPin = true },
-                    modifier = Modifier.weight(1f),
-                ) { Text("ホーム画面に追加") }
-            }
+        bottomBar = {
             val pinWidget = rememberWidgetPinner { pinOk ->
                 scope.launch {
                     snackbarHostState.showSnackbar(
-                        message = if (pinOk) {
-                            "ホーム画面への追加を確認してください"
-                        } else {
-                            "この端末のランチャーでは対応していません"
-                        },
+                        message = pinResultMessage(pinOk),
                         duration = if (pinOk) SnackbarDuration.Short else SnackbarDuration.Long,
                     )
                 }
@@ -1598,13 +1546,109 @@ internal fun EditorScreen(
                     onDismiss = { askPin = false },
                     onConfirm = { kind ->
                         askPin = false
-                        // Always available, even for a brand-new script: save
-                        // first so the config screen can preselect it.
                         val id = if (currentId == null || isDirty()) save() else currentId!!
                         pinWidget(id, kind)
                     },
                 )
             }
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = { askPin = true },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("ホーム画面に置く") }
+                OutlinedButton(
+                    enabled = !running,
+                    onClick = {
+                        val id = if (currentId == null || isDirty()) save() else currentId!!
+                        running = true
+                        scope.launch {
+                            try {
+                                result = engine.runWithin(40_000, id, code) ?: RunResult.Error(
+                                    "40秒以内に終わりませんでした。通信が混んでいるかもしれません。もう一度押してください。",
+                                    null, emptyList(),
+                                )
+                            } catch (e: Exception) {
+                                result = RunResult.Error("表示できませんでした: ${e.message}", null, emptyList())
+                            } finally {
+                                running = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (running) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("出しています…")
+                    } else {
+                        Text("見てみる")
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(Tokens.ItemSpacing),
+        ) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("名前") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            val sampleKey = app.scriptlet.engine.sampleKeyForExactCode(code)
+            val bundledTree = if (!isDirty() && result == null && sampleKey != null) bundled?.get(sampleKey) else null
+            if (bundledTree != null) {
+                Text("見本の見た目", style = MaterialTheme.typography.titleMedium)
+                Card(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp),
+                    shape = RoundedCornerShape(Tokens.CardRadius),
+                ) {
+                    WidgetPreview(previewHero(bundledTree), Modifier.fillMaxWidth().padding(8.dp))
+                }
+                Text(
+                    "今の様子は「見てみる」で出ます。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = { showCode = !showCode }) {
+                Text(if (showCode) "中身を閉じる" else "中身を書き換える")
+            }
+            if (showCode) {
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it },
+                    label = { Text("中身") },
+                    modifier = Modifier.fillMaxWidth().height(280.dp),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                )
+            }
+            if (isDirty()) {
+                Text(
+                    "まだ保存していません。戻ると保存されます",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            pasteNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
 
             AnimatedContent(
                 targetState = result,
@@ -1624,7 +1668,7 @@ internal fun EditorScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("プレビュー", style = MaterialTheme.typography.titleMedium)
+                        Text("今の様子", style = MaterialTheme.typography.titleMedium)
                         TextButton(onClick = { bigPreview = r }) { Text("大きく見る") }
                     }
                     Card(
@@ -1663,16 +1707,16 @@ internal fun EditorScreen(
                         ),
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text("エラー", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                (r.line?.let { "${it}行目: " } ?: "") + r.message,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            )
+                            Text("うまく出せませんでした", style = MaterialTheme.typography.titleMedium)
+                            if (r.line != null) {
+                                Text("${r.line}行目の近くを見てください")
+                            }
+                            Text(plainError(r.message, r.line != null), style = MaterialTheme.typography.bodyMedium)
                             if (!errorLineText.isNullOrEmpty()) {
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    "問題の文: $errorLineText",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    "そのあたりの文: $errorLineText",
+                                    style = MaterialTheme.typography.bodySmall,
                                 )
                             }
                             if (r.logs.isNotEmpty()) {
@@ -1708,12 +1752,13 @@ internal fun EditorScreen(
         AlertDialog(
             onDismissRequest = { deleteConfirm = false },
             title = { Text("削除しますか") },
-            text = { Text("「$name」を削除します。元に戻せません。") },
+            text = { Text("「$name」を削除します。消したあとに、元に戻せます。") },
             confirmButton = {
                 TextButton(onClick = {
                     deleteConfirm = false
-                    currentId?.let { store.delete(it) }
+                    val deleted = currentId?.let { store.delete(it) }
                     refreshWidgetsAsync(context)
+                    if (deleted != null) onDeleted(deleted)
                     onBack()
                 }) { Text("削除") }
             },
@@ -1740,4 +1785,27 @@ internal fun EditorScreen(
             }
         }
     }
+}
+
+/** Engine text is often English. Show it only when it is already in Japanese. */
+internal fun plainError(message: String, hasLine: Boolean): String {
+    val japanese = message.any { ch ->
+        ch.code in 0x3040..0x30FF || ch.code in 0x4E00..0x9FFF
+    }
+    if (japanese) return message
+    return if (hasLine) {
+        "見本の書き方と見比べてください。"
+    } else {
+        "うまく読めませんでした。見本の中身に戻すか、もう一度「見てみる」を押してください。"
+    }
+}
+
+/** Title and numbers only. Charts stay out so this card does not cover the buttons below. */
+internal fun previewHero(node: app.scriptlet.engine.WidgetNode): app.scriptlet.engine.WidgetNode {
+    val kids = node.children
+    val cut = kids.indexOfFirst { it.type == "canvas" || it.type == "image" }
+    if (cut <= 0) return node
+    val end = if (kids[cut - 1].type == "spacer") cut - 1 else cut
+    if (end <= 0) return node
+    return node.copy(children = kids.take(end))
 }

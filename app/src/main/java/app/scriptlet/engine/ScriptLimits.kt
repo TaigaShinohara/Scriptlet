@@ -98,6 +98,18 @@ internal fun storageLimitMessage(
     else -> null
 }
 
+/** A blank starter opens on the writing paper. A sample opens on the widget. */
+internal fun editorOpensOnTheWriting(code: String): Boolean {
+    val lines = code.lines().filter { it.isNotBlank() }
+    return lines.size <= 3 && code.contains("ここにスクリプトを書く")
+}
+
+/** Sample key when [code] is exactly a bundled sample, so its picture can be shown without running it. */
+internal fun sampleKeyForExactCode(code: String): String? {
+    val idx = SampleScripts.all.indexOfFirst { it.second == code }
+    return if (idx >= 0) SampleScripts.keys[idx] else null
+}
+
 /** True when the script asked to be played as an animation. */
 internal fun scriptWantsAnimation(code: String): Boolean =
     Regex("""Script\s*\.\s*animate\s*\(""").containsMatchIn(code)
