@@ -29,6 +29,7 @@ class AiException(message: String) : Exception(message)
 
 interface AiTextClient {
     suspend fun checkStatus(): AiStatus
+    /** True only when the download reported completion. */
     suspend fun downloadModel(): Boolean
     suspend fun generate(prompt: String): String
 }
@@ -51,21 +52,16 @@ class MlKitAiClient : AiTextClient {
 
     override suspend fun downloadModel(): Boolean {
         var completed = false
-        var failed = false
-        val finished = withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS) {
+        withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS) {
             Generation.getClient().download().collect { st ->
                 when (st) {
                     is DownloadStatus.DownloadCompleted -> completed = true
-                    is DownloadStatus.DownloadFailed -> {
-                        failed = true
-                        st.e?.let { throw it }
-                    }
+                    is DownloadStatus.DownloadFailed -> st.e?.let { throw it }
                     else -> Unit
                 }
             }
-            true
         }
-        return finished != null && (completed || !failed)
+        return completed
     }
 
     override suspend fun generate(prompt: String): String {
@@ -123,16 +119,23 @@ object OnDeviceAi {
         return s
     }
 
-    /** Model download. Only ever called from the Help diagnostics. */
-    suspend fun prepareModel(): Boolean {
-        val ok = try {
+    /**
+     * Model download. Only ever called from the Help diagnostics. ML Kit
+     * (genai-prompt 1.0.0) reports a completed download even on a device
+     * without AICore, so the status is checked afterwards. A completed
+     * download still counts when the check fails or has not caught up.
+     */
+    suspend fun prepareModel(): AiStatus {
+        val completed = try {
             client.downloadModel()
         } catch (e: Exception) {
             recordError(e)
             false
         }
-        if (ok) cachedStatus = AiStatus.AVAILABLE
-        return ok
+        val status = diagnose()
+        if (!completed || status == AiStatus.UNAVAILABLE) return status
+        cachedStatus = AiStatus.AVAILABLE
+        return AiStatus.AVAILABLE
     }
 
     /**
