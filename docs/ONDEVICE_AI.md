@@ -48,9 +48,13 @@ const text = await AI.generate("プロンプト");
 
 ## ビルド設定の注意（ガイド最大の罠）
 
-- release の R8 は明示 OFF のまま（`isMinifyEnabled = false`）。ON にすると
-  ML Kit GenAI のクラスが変換され、実機で生成だけが静かに死ぬ。
-  Scriptlet の交付は debug ビルドだが、設定は release でも正しく保つ。
+- release は R8 を有効にしている（Google Playが2027-02-15から、10MBを超えるDEXに
+  圧縮・最適化・難読化を求めるため）。端末AIが通るクラス（ML Kit・Play services・
+  送信部品）は `app/proguard-rules.pro` で丸ごと保持し、変換させない。
+- 以前は「R8 が ML Kit GenAI のクラスを変換すると、実機で生成だけが静かに死ぬ」
+  という報告のため切っていた。エミュレータには AICore が無く、この壊れ方は見えない。
+  **R8・保持ルール・`genai-prompt` の版を変えたら、配る前に対応機種の release 版で
+  ヘルプの「生成を試す」を実行する。**
 - minSdk 26（既存のまま）。
 
 ## サンプル
