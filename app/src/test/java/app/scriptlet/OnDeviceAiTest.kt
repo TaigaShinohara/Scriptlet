@@ -139,10 +139,32 @@ class OnDeviceAiTest {
     fun prepareModelMarksAvailable() = runBlocking {
         fake.status = AiStatus.NEEDS_DOWNLOAD
         assertEquals(AiStatus.NEEDS_DOWNLOAD, OnDeviceAi.diagnose())
-        assertTrue(OnDeviceAi.prepareModel())
+        assertEquals(AiStatus.AVAILABLE, OnDeviceAi.prepareModel())
         assertEquals(1, fake.downloadCalls)
         fake.generateQueue.add(Result.success("準備後に生成"))
         assertEquals("準備後に生成", OnDeviceAi.generate("テスト"))
+    }
+
+    @Test
+    fun prepareModelDoesNotTrustCompletionOnAnUnsupportedDevice() = runBlocking {
+        // ML Kit reports a completed download even without AICore.
+        fake.status = AiStatus.UNAVAILABLE
+        assertEquals(AiStatus.UNAVAILABLE, OnDeviceAi.prepareModel())
+        // A failing status check does not undo a completed download.
+        fake.statusError = RuntimeException("checkStatus unsupported")
+        assertEquals(AiStatus.AVAILABLE, OnDeviceAi.prepareModel())
+    }
+
+    @Test
+    fun prepareModelReportsTheStatusWhenNothingWasDownloaded() = runBlocking {
+        fake.downloadOk = false
+        for (status in listOf(AiStatus.UNAVAILABLE, AiStatus.DOWNLOADING, AiStatus.NEEDS_DOWNLOAD)) {
+            fake.status = status
+            assertEquals(status, OnDeviceAi.prepareModel())
+        }
+        // Already on the device: nothing to download, and it is usable.
+        fake.status = AiStatus.AVAILABLE
+        assertEquals(AiStatus.AVAILABLE, OnDeviceAi.prepareModel())
     }
 
     @Test

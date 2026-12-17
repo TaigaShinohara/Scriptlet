@@ -1210,11 +1210,10 @@ internal fun HelpScreen(onBack: () -> Unit, onReplayOnboarding: () -> Unit) {
                     aiBusy = true
                     aiStatusText = "モデルを準備しています…"
                     scope.launch {
-                        val ok = OnDeviceAi.prepareModel()
-                        aiStatusText = if (ok) {
-                            "モデルの準備ができました"
-                        } else {
-                            "モデルの準備に失敗しました"
+                        aiStatusText = when (val status = OnDeviceAi.prepareModel()) {
+                            AiStatus.AVAILABLE -> "モデルの準備ができました"
+                            AiStatus.UNAVAILABLE, AiStatus.DOWNLOADING -> aiStatusLabel(status)
+                            AiStatus.NEEDS_DOWNLOAD, AiStatus.CHECK_FAILED -> "モデルの準備に失敗しました"
                         }
                         aiBusy = false
                     }
