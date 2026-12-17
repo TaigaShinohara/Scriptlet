@@ -64,7 +64,13 @@ android {
             }
         }
         release {
-            isMinifyEnabled = false
+            // Google Play requires optimized DEX above 10 MB from 2027-02-15.
+            // proguard-rules.pro keeps the on-device AI classes untouched.
+            isMinifyEnabled = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = if (hasProjectKey) {
                 signingConfigs.getByName("persistent")
             } else {
@@ -115,9 +121,8 @@ dependencies {
     // 1.0.14 is the newest line whose AAR accepts compileSdk 36 (1.0.16+ needs 37)
     implementation("io.github.dokar3:quickjs-kt-android:1.0.14")
     // On-device AI (Gemini Nano via AICore) for the scripts' AI.generate().
-    // Same version as the personal-color-check precedent. The release build
-    // keeps R8 off (isMinifyEnabled = false above): R8 rewrites ML Kit
-    // GenAI classes and generation then dies silently on real devices.
+    // Same version as the personal-color-check precedent. R8 must not touch
+    // these classes: see proguard-rules.pro before changing this dependency.
     implementation("com.google.mlkit:genai-prompt:1.0.0")
     // JVM screenshot tests (see app/src/test): renders the real Compose
     // screens off-device so layout collapse / clipping is caught before
