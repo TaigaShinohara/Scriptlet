@@ -20,7 +20,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,7 +47,10 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.IconButton
+import app.scriptlet.ui.ToolbarAction
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -310,16 +312,17 @@ internal fun PinKindDialog(
         onDismissRequest = onDismiss,
         title = { Text("ホーム画面に置く") },
         text = {
-            Column {
-                Text("「$scriptName」を、どの大きさで置きますか。")
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+                Text("「$scriptName」の種類を選択")
                 kinds.forEach { kind ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { selected = kind },
+                            .heightIn(min = 48.dp)
+                            .selectable(selected == kind, role = Role.RadioButton) { selected = kind },
                     ) {
-                        RadioButton(selected = selected == kind, onClick = { selected = kind })
+                        RadioButton(selected = selected == kind, onClick = null, modifier = Modifier.padding(12.dp))
                         Column {
                             Text(kind.label, style = MaterialTheme.typography.bodyLarge)
                             Text(
@@ -636,14 +639,7 @@ internal fun ListScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onHelp) {
-                        Text(
-                            "？",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
+                    ToolbarAction("？", "使い方", onHelp)
                 },
             )
         },
@@ -829,7 +825,7 @@ internal fun ListScreen(
                                     )
                                     Spacer(Modifier.size(Tokens.ItemSpacing))
                                     Column {
-                                        Text(restName, style = MaterialTheme.typography.titleMedium)
+                                        Text(restName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                         if (sampleDesc.isNotEmpty()) {
                                             Text(
                                                 sampleDesc,
@@ -999,43 +995,31 @@ internal fun HelpScreen(onBack: () -> Unit, onReplayOnboarding: () -> Unit) {
             }
             @Composable
             fun stepRow(num: Int, title: String, desc: String) {
-                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(Tokens.CardRadius)) {
-                    Row(
-                        modifier = Modifier.padding(Tokens.CardPadding),
-                        verticalAlignment = Alignment.CenterVertically,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(
-                            modifier = Modifier.size(28.dp).clip(CircleShape).background(Tokens.Pink),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                num.toString(),
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text(
-                                desc,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            num.toString(),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            desc,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
-            }
-            @Composable
-            fun stepArrow() {
-                Text(
-                    "▼",
-                    color = Tokens.Pink.copy(alpha = 0.6f),
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center,
-                )
             }
             @Composable
             fun partCard(emoji: String, name: String, desc: String, ink: Color, modifier: Modifier) {
@@ -1069,19 +1053,17 @@ internal fun HelpScreen(onBack: () -> Unit, onReplayOnboarding: () -> Unit) {
                 }
             }
 
-            sectionHead("🧭", "基本の流れ（3ステップ）", Tokens.Pink)
-            stepRow(1, "見本を選ぶ", "気に入ったカードの「ホーム画面に置く」を押します")
-            stepArrow()
-            stepRow(2, "大きさを選ぶ", "小さめ・ふつう・大きめから選んで、「置く」を押します")
-            stepArrow()
+            sectionHead("🧭", "ホーム画面に置く手順", Tokens.Pink)
+            stepRow(1, "見本を選ぶ", "「ホーム画面に置く」を押します。")
+            stepRow(2, "種類を選ぶ", "大きさや動きを選び、「置く」を押します。")
             stepRow(3, "ホーム画面で確認する", "確認を押すと置けます。中身は「中身を見る」、見た目は「設定する」から変えられます。")
 
-            sectionHead("🔄", "ウィジェットが更新されるタイミング", Tokens.Sky)
+            sectionHead("🔄", "更新のタイミング", Tokens.Sky)
             Row(horizontalArrangement = Arrangement.spacedBy(Tokens.ItemSpacing)) {
-                partCard("🕐", "自動更新", "最短30分ごと（Androidの仕組み）", Tokens.Sky, Modifier.weight(1f))
+                partCard("🕐", "自動更新", "最短で30分ごと", Tokens.Sky, Modifier.weight(1f))
                 partCard("👆", "タップ更新", "ウィジェットを押すと、その場で更新", Tokens.Pink, Modifier.weight(1f))
             }
-            troubleRow("💡", Tokens.Sky, "時計などに表示される時刻は「更新された時点」のものです。")
+            troubleRow("💡", Tokens.Sky, "時計は最後に更新した時刻を示します。")
 
             sectionHead("✏️", "中身の書き方", Tokens.Purple)
             Card(
@@ -1178,7 +1160,7 @@ internal fun HelpScreen(onBack: () -> Unit, onReplayOnboarding: () -> Unit) {
             sectionHead("🛠", "うまくいかないとき", Tokens.Orange)
             troubleRow("🧭", Tokens.Pink, "うまく出せないときは、行の番号が出ます。その近くを見てください。")
             troubleRow("🔒", Tokens.Sky, "fetch は https の公開アドレスだけ使えます。自宅の機器や端末の中のアドレスにはつながりません。失敗は例外になり、成功したときの status はサーバの番号です。通信が不安定なときは、もう一度実行すると通ることがあります。")
-            troubleRow("⏱", Tokens.Purple, "実行が長く終わらないときは、40秒でいったん区切ってエラーを表示します。詰まった実行は裏側で自動的に切り替わるので、少し待ってからもう一度押してください。")
+            troubleRow("⏱", Tokens.Purple, "40秒で止まったら、少し待ってから「見てみる」を押してください。")
             troubleRow("🧩", Tokens.Orange, "ウィジェットが「未設定」と出るときは、そのウィジェットをタップすると設定画面が開きます。削除して追加し直す必要はありません。一覧の上の「ホーム画面のウィジェット」からも設定できます。")
 
             sectionHead("🤖", "端末AIの診断", Tokens.Purple)
@@ -1342,7 +1324,7 @@ private fun ScriptCard(
             EmojiTile(name = item.name, seed = item.id)
             Spacer(Modifier.size(Tokens.ItemSpacing))
             Column(modifier = Modifier.weight(1f)) {
-                Text(restName, style = MaterialTheme.typography.titleMedium)
+                Text(restName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 val summary = scriptSummary(item)
                 if (summary.isNotEmpty()) {
                     Spacer(Modifier.height(2.dp))
@@ -1357,9 +1339,7 @@ private fun ScriptCard(
                 // gone — it measured the script without helping identify
                 // or open it; name + summary carry the card.
             }
-            IconButton(onClick = { menuOpen = true }) {
-                Text("⋮", style = MaterialTheme.typography.titleLarge)
-            }
+            ToolbarAction("⋮", "${item.name}の操作") { menuOpen = true }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 // No 「開く」 item: tapping the card itself opens it — the
                 // same action in two places is duplication (noise audit).
@@ -1511,9 +1491,7 @@ internal fun EditorScreen(
                 title = { Text("ウィジェット") },
                 navigationIcon = { TextButton(onClick = { backWithSave() }) { Text("← 戻る") } },
                 actions = {
-                    IconButton(onClick = { editorMenu = true }) {
-                        Text("⋮", style = MaterialTheme.typography.titleLarge)
-                    }
+                    ToolbarAction("⋮", "その他の操作") { editorMenu = true }
                     DropdownMenu(expanded = editorMenu, onDismissRequest = { editorMenu = false }) {
                         DropdownMenuItem(
                             text = { Text("📋 クリップボードから貼る") },
@@ -1585,7 +1563,7 @@ internal fun EditorScreen(
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("出しています…")
+                        Text("確認中…")
                     } else {
                         Text("見てみる")
                     }
@@ -1609,7 +1587,7 @@ internal fun EditorScreen(
             val sampleKey = app.scriptlet.engine.sampleKeyForExactCode(code)
             val bundledTree = if (!isDirty() && result == null && sampleKey != null) bundled?.get(sampleKey) else null
             if (bundledTree != null) {
-                Text("見本の見た目", style = MaterialTheme.typography.titleMedium)
+                Text("見本", style = MaterialTheme.typography.titleMedium)
                 Card(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp),
                     shape = RoundedCornerShape(Tokens.CardRadius),
@@ -1617,7 +1595,7 @@ internal fun EditorScreen(
                     WidgetPreview(previewHero(bundledTree), Modifier.fillMaxWidth().padding(8.dp))
                 }
                 Text(
-                    "今の様子は「見てみる」で出ます。",
+                    "「見てみる」で最新の表示に。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1667,7 +1645,7 @@ internal fun EditorScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("今の様子", style = MaterialTheme.typography.titleMedium)
+                        Text("プレビュー", style = MaterialTheme.typography.titleMedium)
                         TextButton(onClick = { bigPreview = r }) { Text("大きく見る") }
                     }
                     Card(
@@ -1677,7 +1655,7 @@ internal fun EditorScreen(
                         WidgetPreview(r.tree, Modifier.fillMaxWidth().padding(8.dp))
                     }
                     Text(
-                        "実際のウィジェットと少し異なる場合があります。",
+                        "ホーム画面では見え方が変わることがあります。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1751,7 +1729,7 @@ internal fun EditorScreen(
         AlertDialog(
             onDismissRequest = { deleteConfirm = false },
             title = { Text("削除しますか") },
-            text = { Text("「$name」を削除します。消したあとに、元に戻せます。") },
+            text = { Text("「$name」を削除します。削除直後は「元に戻す」を選べます。") },
             confirmButton = {
                 TextButton(onClick = {
                     deleteConfirm = false

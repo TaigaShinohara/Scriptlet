@@ -32,6 +32,9 @@ object Tokens {
     /** Sub text inside the onboarding phone mock (mock world only). */
     val MockTextSub = Color(0xFFCBD5E1)
 
+    // Placement hint on the fixed plum phone, even when its border pulses.
+    val MockOrange = Color(0xFFFFBC8D)
+
     /** Code tint inside the onboarding phone mock (mock world only). */
     val MockSky = Color(0xFFA5F3FC)
 

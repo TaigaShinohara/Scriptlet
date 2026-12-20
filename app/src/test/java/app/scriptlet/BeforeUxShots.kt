@@ -212,6 +212,7 @@ class BeforeUxStates {
 
     @Test
     fun onboarding_offer() {
+        runBlocking { FeedPreviews.load(paparazzi.context) }
         paparazzi.snapshot {
             ScriptletTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
