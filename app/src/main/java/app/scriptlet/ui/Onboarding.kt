@@ -11,7 +11,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import app.scriptlet.previewHero
+import app.scriptlet.engine.WidgetNode
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,9 +58,6 @@ import app.scriptlet.engine.SampleScripts
 
 // Brand colours come from the shared tokens (docs/ART_DIRECTION.md).
 private val BrandPink = Tokens.Pink
-private val BrandOrange = Tokens.Orange
-private val BrandPurple = Tokens.Purple
-private val BrandSky = Tokens.Sky
 
 /**
  * What the last onboarding page offers. A build key means "place this
@@ -85,8 +86,8 @@ internal fun onboardingOffer(buildKey: String?): OnboardingOffer {
     val name = if (idx >= 0) SampleScripts.all[idx].first else "見本"
     return OnboardingOffer(
         sampleKey = buildKey,
-        headline = "これを、ホーム画面に置こう",
-        body = "「$name」を置きます。中身はあとから変えられます。",
+        headline = "おすすめの見本",
+        body = "「$name」はあとから編集できます。",
         primary = "ホーム画面に置く",
         secondary = "ほかの見本を見る",
     )
@@ -218,7 +219,7 @@ fun OnboardingScreen(
                         .padding(horizontal = 3.dp)
                         .size(if (i == current) 10.dp else 7.dp)
                         .clip(CircleShape)
-                        .background(if (i == current) BrandPink else MaterialTheme.colorScheme.outlineVariant),
+                        .background(if (i == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                 )
             }
         }
@@ -273,14 +274,14 @@ private fun WelcomeStep(reducedMotion: Boolean) {
             HomeMock(reducedMotion)
         }
         Text(
-            "ホーム画面に、好きなカードを置ける",
+            "好きなカードをホーム画面に",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "見本を選んで置くだけ。プログラムは書かなくて大丈夫です。",
+            "見本を選ぶだけ。コードは不要です。",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -305,7 +306,7 @@ private fun WishStep(onChoose: (Worry) -> Unit) {
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            "いちばん近いものを、1つ選んでください。",
+            "近いものを1つ選んでください。",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -314,12 +315,13 @@ private fun WishStep(onChoose: (Worry) -> Unit) {
         worries.forEach { w ->
             val isSelected = selected == w
             Card(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
-                    .clickable(enabled = selected == null) {
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    .selectable(isSelected, enabled = selected == null, role = Role.RadioButton) {
                         selected = w
                         onChoose(w)
                     },
-                border = if (isSelected) androidx.compose.foundation.BorderStroke(2.dp, BrandPink) else null,
+                shape = RoundedCornerShape(Tokens.CardRadius),
+                border = if (isSelected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
                 colors = if (isSelected) {
                     CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                 } else {
@@ -339,15 +341,29 @@ private fun WishStep(onChoose: (Worry) -> Unit) {
 @Composable
 private fun OfferStep(worry: Worry?) {
     val offer = onboardingOffer(worry?.buildKey)
-    val idx = offer.sampleKey?.let { SampleScripts.keys.indexOf(it) } ?: -1
-    val sampleName = if (idx >= 0) SampleScripts.all[idx].first else null
+    val context = LocalContext.current
+    val sampleKey = offer.sampleKey
+    var preview by remember(sampleKey) { mutableStateOf<WidgetNode?>(null) }
+    LaunchedEffect(sampleKey, context) {
+        if (sampleKey != null) preview = FeedPreviews.load(context)[sampleKey]
+    }
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(12.dp))
         Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-            SampleOfferCard(sampleName)
+            val tree = preview
+            if (tree != null) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(Tokens.CardRadius),
+                ) {
+                    WidgetPreview(previewHero(tree), Modifier.fillMaxWidth().padding(Tokens.SmallSpacing))
+                }
+            } else {
+                HomeMock(reducedMotion = true)
+            }
         }
         if (!worry?.mirror.isNullOrEmpty()) {
             Text(
@@ -373,37 +389,6 @@ private fun OfferStep(worry: Worry?) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(16.dp))
-    }
-}
-
-@Composable
-private fun SampleOfferCard(sampleName: String?) {
-    val emoji = if (sampleName != null) sampleName.substringBefore(' ') else "🌤"
-    val title = if (sampleName != null) sampleName.substringAfter(' ', sampleName) else "見本"
-    Card(
-        modifier = Modifier.width(280.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-    ) {
-        Column(
-            modifier = Modifier.padding(22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(emoji, fontSize = 52.sp)
-            Spacer(Modifier.height(10.dp))
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "ホーム画面に置くカード",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
     }
 }
 
@@ -455,12 +440,12 @@ private fun HomeMock(reducedMotion: Boolean) {
             PulseAlpha(reducedMotion) { a ->
                 Box(
                     modifier = Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(16.dp))
-                        .border(2.dp, BrandOrange.copy(alpha = a), RoundedCornerShape(16.dp)),
+                        .border(2.dp, Tokens.MockOrange.copy(alpha = a), RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         "＋ ここに置ける",
-                        color = BrandOrange.copy(alpha = a),
+                        color = Tokens.MockOrange,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                     )

@@ -26,10 +26,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -187,14 +187,7 @@ internal fun FeedScreen(
                     androidx.compose.material3.TextButton(onClick = onOpenMySet) {
                         Text("わたしの", fontWeight = FontWeight.Bold)
                     }
-                    androidx.compose.material3.IconButton(onClick = onHelp) {
-                        Text(
-                            "？",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
+                    ToolbarAction("？", "使い方", onHelp)
                 },
             )
         },
@@ -216,23 +209,11 @@ internal fun FeedScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        FilterChip(
-                            selected = filter == "all",
-                            onClick = { filter = "all" },
-                            label = { Text("すべて") },
-                        )
-                        FilterChip(
-                            selected = filter == "bm",
-                            onClick = { filter = "bm" },
-                            label = { Text("お気に入り (" + bookmarks.size + ")") },
-                        )
+                        ChoiceChip("すべて", filter == "all") { filter = "all" }
+                        ChoiceChip("お気に入り ${bookmarks.size}", filter == "bm") { filter = "bm" }
                         for (tag in SampleScripts.tagOrder) {
                             val count = SampleScripts.tags.values.count { tag in it }
-                            FilterChip(
-                                selected = filter == tag,
-                                onClick = { filter = tag },
-                                label = { Text(tag + " (" + count + ")") },
-                            )
+                            ChoiceChip("$tag $count", filter == tag) { filter = tag }
                         }
                     }
                 }
@@ -246,9 +227,9 @@ internal fun FeedScreen(
                 item {
                     Text(
                         if (filter == "bm") {
-                            "まだお気に入りがありません。カードの「お気に入り」で集められます。"
+                            "見本の「お気に入り」を押すと、ここに並びます。"
                         } else {
-                            "このジャンルのものはまだありません。"
+                            "このジャンルの見本はありません。"
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -368,7 +349,7 @@ private fun FeedCard(
                         Text(
                             tags.joinToString(" "),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.tertiary,
                         )
                     }
                 }
@@ -377,15 +358,15 @@ private fun FeedCard(
             Button(onClick = onPlace, modifier = Modifier.fillMaxWidth()) {
                 Text("ホーム画面に置く", fontWeight = FontWeight.Bold)
             }
-            Spacer(Modifier.height(8.dp))
+            val secondary = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = onOpen, modifier = Modifier.weight(1f)) {
+                TextButton(colors = secondary, onClick = onOpen, modifier = Modifier.weight(1f)) {
                     Text("中身を見る")
                 }
                 Spacer(Modifier.size(8.dp))
-                OutlinedButton(onClick = onToggleBookmark, modifier = Modifier.weight(1f)) {
+                TextButton(colors = secondary, onClick = onToggleBookmark, modifier = Modifier.weight(1f)) {
                     Text(
-                        if (bookmarked) "お気に入り済" else "お気に入り",
+                        if (bookmarked) "✓ お気に入り" else "お気に入り",
                         fontWeight = if (bookmarked) FontWeight.Bold else FontWeight.Normal,
                     )
                 }

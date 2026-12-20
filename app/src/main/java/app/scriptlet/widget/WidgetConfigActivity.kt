@@ -10,7 +10,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import app.scriptlet.ui.ChoiceChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -255,13 +256,13 @@ class WidgetConfigActivity : ComponentActivity() {
                     ) {
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            "出すもの",
+                            "表示する内容",
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Spacer(Modifier.height(8.dp))
                         if (scripts.isEmpty()) {
                             Text(
-                                "まだありません。見本から選ぶと、ここで選べます。",
+                                "先にアプリで見本を選んでください。",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -272,7 +273,7 @@ class WidgetConfigActivity : ComponentActivity() {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 4.dp)
-                                    .clickable { selectedId = script.id },
+                                    .selectable(selected, role = Role.RadioButton) { selectedId = script.id },
                                 shape = RoundedCornerShape(Tokens.CardRadius),
                                 border = if (selected) {
                                     BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
@@ -308,7 +309,7 @@ class WidgetConfigActivity : ComponentActivity() {
                         if (isAnim) {
                             Text("見た目", style = MaterialTheme.typography.titleLarge)
                             Text(
-                                "動く絵は、そのまま出します。背景・余白・角丸・文字の大きさは、ここでは変えられません。決定すると、通知の許可を聞かれることがあります。",
+                                "動く絵の見た目は固定です。決定後に通知の許可を求めることがあります。",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 8.dp),
@@ -326,11 +327,7 @@ class WidgetConfigActivity : ComponentActivity() {
                             Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 options.forEachIndexed { i, (name, _) ->
-                                    FilterChip(
-                                        selected = i == selected,
-                                        onClick = { onSelect(i) },
-                                        label = { Text(name) },
-                                    )
+                                    ChoiceChip(name, i == selected) { onSelect(i) }
                                 }
                             }
                         }
