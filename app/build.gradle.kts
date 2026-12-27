@@ -42,8 +42,8 @@ android {
         applicationId = "app.scriptlet"
         minSdk = 26
         targetSdk = 36
-        versionCode = 55
-        versionName = "0.31.0"
+        versionCode = 56
+        versionName = "0.32.0"
     }
 
     signingConfigs {

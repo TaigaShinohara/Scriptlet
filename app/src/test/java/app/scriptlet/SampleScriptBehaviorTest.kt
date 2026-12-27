@@ -1,6 +1,10 @@
 package app.scriptlet
 
+import app.scriptlet.engine.FieldLiteral
+import app.scriptlet.engine.Places
 import app.scriptlet.engine.SampleScripts
+import app.scriptlet.engine.withField
+import app.scriptlet.engine.withPlace
 import java.io.File
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
@@ -51,10 +55,10 @@ class SampleScriptBehaviorTest {
     """
 
     /** Runs [body] with the sample bound to SAMPLE; returns what it printed. */
-    private fun node(key: String, body: String): List<String> {
+    private fun node(key: String, body: String, edit: (String) -> String = { it }): List<String> {
         val hasNode = runCatching { ProcessBuilder("node", "-v").start().waitFor() == 0 }.getOrDefault(false)
         assumeTrue("Node is not installed", hasNode)
-        val sample = File.createTempFile("sample", ".js").apply { writeText(code(key)); deleteOnExit() }
+        val sample = File.createTempFile("sample", ".js").apply { writeText(edit(code(key))); deleteOnExit() }
         val main = File.createTempFile("run", ".js").apply {
             writeText(
                 "const SAMPLE = require('fs').readFileSync(${'"'}${sample.absolutePath}${'"'}, 'utf8');\n" +
@@ -113,9 +117,13 @@ class SampleScriptBehaviorTest {
 
     @Test
     fun weatherOlderThanItsForecastIsNotShown() {
-        val (text) = node("showcase-weather", savedForecast + """console.log(await run("2026-12-20T12:00:00+09:00"));""")
-        assertTrue(text, text.contains("保存済みの予報が古いため表示できません"))
-        assertFalse(text, text.contains("今日"))
+        // The script fails, so the app keeps the earlier display and says when it is from.
+        val (text) = node(
+            "showcase-weather",
+            savedForecast + """console.log(await run("2026-12-20T12:00:00+09:00").catch(e => "ERR " + e.message));""",
+        )
+        assertTrue(text, text.startsWith("ERR "))
+        assertTrue(text, text.contains("通信を確認してください"))
     }
 
     @Test
@@ -131,6 +139,59 @@ class SampleScriptBehaviorTest {
         assertTrue(lines[0], lines[0].contains("今日です！"))
         assertTrue(lines[1], lines[1].contains("今日です！"))
         assertTrue(lines[2], lines[2].contains("あと 30 日"))
+    }
+
+    @Test
+    fun paydayOnThe31stFallsOnTheLastDayOfShortMonths() {
+        val lines = node(
+            "payday",
+            """
+            for (const at of ["2027-02-28T09:00", "2027-02-10T09:00", "2028-02-29T09:00", "2027-04-30T09:00", "2027-01-31T23:00"]) {
+              console.log(await run(at + ":00+09:00"));
+            }
+            """,
+        ) { withField(it, "PAYDAY", "31") }
+        for (i in listOf(0, 2, 3, 4)) assertTrue(lines[i], lines[i].contains("今日です！"))
+        assertTrue(lines[1], lines[1].contains("あと 18 日"))
+    }
+
+    @Test
+    fun leapDayBirthdayComesEveryYear() {
+        val lines = node(
+            "birthday",
+            """
+            for (const at of ["2027-02-28T09:00", "2028-02-28T09:00", "2028-02-29T09:00"]) {
+              console.log(await run(at + ":00+09:00"));
+            }
+            """,
+        ) { withField(withField(it, "DAY", "\"02-29\""), "WHO", FieldLiteral.text("はるか")) }
+        assertTrue(lines[0], lines[0].contains("はるかの誕生日") && lines[0].contains("今日です！"))
+        assertTrue(lines[1], lines[1].contains("|1|"))
+        assertTrue(lines[2], lines[2].contains("今日です！"))
+    }
+
+    @Test
+    fun trashForSomeWeeksShowsOnlyInThoseWeeks() {
+        // Wednesdays: 1/6 is the first, 1/13 the second, 1/27 the fourth.
+        val week = listOf("", "", "", "第2・4 燃えないゴミ、びん", "", "", "")
+        val lines = node(
+            "trash-day",
+            """
+            for (const d of ["06", "13", "20", "27"]) console.log(await run("2027-01-" + d + "T09:00:00+09:00"));
+            """,
+        ) { withField(it, "RULES", FieldLiteral.lines(week)) }
+        assertEquals(listOf("びん", "燃えないゴミ、びん", "びん", "燃えないゴミ、びん"), lines.map { it.split("|")[1] })
+    }
+
+    @Test
+    fun forecastOfThePreviousPlaceIsNeverShownForTheNewOne() {
+        val osaka = Places.search("大阪").first()
+        val (text) = node(
+            "showcase-weather",
+            savedForecast + """console.log(await run("2026-12-01T12:00:00+09:00").catch(e => "ERR " + e.message));""",
+        ) { withPlace(it, osaka) }
+        assertTrue(text, text.startsWith("ERR "))
+        assertTrue(text, text.contains("通信"))
     }
 
     @Test
@@ -175,7 +236,67 @@ class SampleScriptBehaviorTest {
 
     @Test
     fun computedTideIsNotTaggedAsLiveData() {
-        assertFalse(SampleScripts.tags.getValue("tide").contains("📡 実データ"))
+        assertFalse(SampleScripts.tags.getValue("tide").contains("📡 最新情報"))
         assertFalse(code("tide").contains("fetch("))
+    }
+
+    /** The chosen place has to reach the request, not only the title. */
+    @Test
+    fun aChosenPlaceIsWhatEveryForecastAsksFor() {
+        val sapporo = Places.all.first { it.name == "札幌" }
+        val forecasts = SampleScripts.keys.filter { "PLACE.lat" in code(it) && "api.open-meteo.com" in code(it) }
+        assertTrue(forecasts.toString(), forecasts.size >= 6)
+        forecasts.forEach { key ->
+            val asked = node(
+                key,
+                """
+                const urls = [];
+                globalThis.fetch = async u => { urls.push(String(u)); throw new Error("offline"); };
+                try { await run("2026-12-01T09:00:00+09:00"); } catch (e) {}
+                console.log(urls[0]);
+                """,
+            ) { withPlace(it, sapporo) }.first()
+            assertTrue("$key: $asked", "latitude=${sapporo.lat}&longitude=${sapporo.lon}" in asked)
+        }
+    }
+
+    /** Making the lists editable must not change what anyone sees today. */
+    @Test
+    fun editableListsShowTheSameThingAsBefore() {
+        val body = """
+            const days = [];
+            for (let d = 1; d <= 28; d++) days.push(await run("2026-12-" + String(d).padStart(2, "0") + "T09:00:00+09:00"));
+            console.log(JSON.stringify(days));
+        """
+        for (key in listOf("lunch", "cooking", "cleaning")) {
+            val before = javaClass.getResource("/shipped-0.31.0/$key.js")!!.readText()
+            assertEquals(key, node(key, body) { before }, node(key, body))
+        }
+    }
+
+    @Test
+    fun aListLineWithoutAHintIsShownAsItIs() {
+        val text = node("lunch", """console.log(await run("2026-12-01T09:00:00+09:00"));""") {
+            withField(it, "MENU", FieldLiteral.lines(listOf("駅前のそば屋")))
+        }.single()
+        assertTrue(text, "駅前のそば屋" in text && "undefined" !in text)
+    }
+
+    /** A sample that swallows the failure would paint it over the content the app keeps. */
+    @Test
+    fun withoutAConnectionEverySampleLeavesTheEarlierContentAlone() {
+        val online = SampleScripts.keys.filter { "await fetch(" in code(it) }
+        assertTrue(online.toString(), online.size >= 11)
+        online.forEach { key ->
+            val said = node(
+                key,
+                """
+                let said = "FINISHED";
+                try { await run("2026-12-01T09:00:00+09:00"); } catch (e) { said = e.message; }
+                console.log(said);
+                """,
+            ).single()
+            assertTrue("$key: $said", Regex("[ぁ-ん]").containsMatchIn(said) && "offline" !in said)
+        }
     }
 }

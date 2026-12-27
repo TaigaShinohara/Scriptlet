@@ -10,6 +10,16 @@ data class WidgetOptions(
     val textScale: Float = 1f,
 )
 
+private val paintsItself = Regex("""\bwidget\.backgroundColor\s*=|\bw\.backgroundColor\s*=""")
+
+/**
+ * The first look of a widget being placed: rounded, as the app shows it. One that paints no background
+ * would put dark text straight on the wallpaper, so it gets a white card.
+ * Placed widgets keep the look they have.
+ */
+fun firstLook(code: String): WidgetOptions =
+    WidgetOptions(bgHex = if (paintsItself.containsMatchIn(code)) null else "#ffffff", cornerDp = 24)
+
 /** Maps each home-screen widget instance (appWidgetId) to the script it runs and its frame options. */
 class WidgetConfigStore(context: Context) {
     private val prefs = context.getSharedPreferences("widget_config", Context.MODE_PRIVATE)

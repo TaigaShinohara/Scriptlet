@@ -108,38 +108,38 @@ object SampleScripts {
 
     /** One-line descriptions, index-aligned with [keys]/[all]; shown wherever a script is picked. */
     val descs: List<String> = listOf(
-        "東京の天気・気温曲線・週間予報まで凝縮",
+        "選んだ地域の気温の動きと7日間の予報",
         "日本の最新地震を震度つきで表示",
-        "過去30営業日のドル円を折れ線グラフで",
-        "Canvasで目盛りと針まで描くアナログ時計",
-        "国際宇宙ステーションの現在位置と大阪からの距離",
-        "月齢と満ち欠けを計算して描く（ネット不要）",
-        "開始日を覚えて経過日数を数え続ける（Storage）",
-        "日付で絵が変わるジェネラティブアート（Canvas）",
+        "最近30日のドル円をグラフで",
+        "目盛りと針のある、丸い時計",
+        "国際宇宙ステーションの位置と、選んだ地域からの距離",
+        "今夜の月のかたちと月齢",
+        "記念日や、始めた日からの日数",
+        "毎日変わる抽象画",
         "5都市の現在時刻。夏時間も自動で判定",
-        "今月のカレンダーをCanvasで描く（ネット不要）",
+        "今月のカレンダー",
         "今日・今週・今月・今年の経過率をバーで表示",
         "大きな時計と今日の経過リング",
         "三重リングと12月カレンダーで今年の残りを表示",
-        "文字と現在時刻を出す、いちばん小さな例",
-        "アニメ実験：跳ねるボール（アニメ専用ウィジェットで動く）",
-        "日付で模様が変わる万華鏡アート（Canvas・ネット不要）",
-        "左右対称のドット絵モンスターを日替わり生成（Canvas）",
-        "重なる波が描くアート。更新するたび少し変化（Canvas）",
-        "再帰で育つ木。枝ぶりは日替わり（Canvas）",
-        "今日の惑星の位置を計算して描く（ネット不要）",
-        "毎日新しい迷路を生成（Canvas・ネット不要）",
-        "日替わりの星屑と想像の星座（Canvas）",
-        "歴史の今日を1件（Wikipedia）",
+        "あいさつと時刻だけの、小さなカード",
+        "跳ねるボール。種類は「動く」で",
+        "毎日模様が変わる曼荼羅",
+        "毎日ちがうドット絵のモンスター",
+        "重なる波の絵。見るたび少し変わる",
+        "毎日枝ぶりが変わる木",
+        "今日の惑星の並び",
+        "毎日新しい迷路",
+        "毎日ちがう星空と、想像の星座",
+        "歴史の今日を1つ",
         "今日の降水確率だけを大きく表示",
-        "外干しできる？を天気から判定",
+        "今日、外に干せるか",
         "今日の紫外線の強さと対策",
         "日の出・日の入りと日の長さ",
         "ドル・ユーロ・ポンドの対円レート",
-        "曜日で今日のゴミを判定（ルールは書き換え式）",
+        "今日と明日、出すゴミ",
         "次の祝日まであと何日（2027年分まで収録）",
-        "大切な日まであと何日（日付は書き換え式）",
-        "目標までの貯金の進み具合（金額は書き換え式）",
+        "大切な人の誕生日まで、あと何日",
+        "目標までの貯金の進み具合",
         "日替わり運勢とラッキーアイテム",
         "1日1回のレア引き気分（日替わり）",
         "今年の経過日数＝あなたのレベル",
@@ -150,42 +150,42 @@ object SampleScripts {
         "月日と曜日だけを超大きく",
         "月〜日の7マスで今週の進み具合",
         "日替わりの短くてやさしい一文",
-        "生まれてから何日目か（誕生日は書き換え式）",
-        "ビル群と窓明かりを日替わり生成（ネット不要）",
-        "時刻で色が変わるグラデーション（ネット不要）",
-        "波打つ光のカーテンを生成（ネット不要）",
-        "GitHub風ヒートマップで今年の経過（ネット不要）",
-        "目・口・髪を組み合わせる似顔絵生成（ネット不要）",
-        "5・7・5を組み立てる自動川柳（ネット不要）",
-        "QRっぽい模様。読み取れません（ネット不要）",
+        "生まれてから今日で何日目か",
+        "毎日ちがう街と窓明かり",
+        "時刻に合わせて色が変わる空",
+        "波打つ光のカーテン",
+        "過ぎた日が草のように埋まる1年",
+        "毎日ちがう似顔絵",
+        "毎日ひとつ、五七五",
+        "QRコード風の模様。読み取れません",
         "円建て価格と24時間の動き",
-        "金連動トークン経由の価格",
-        "1,1,2,3,5…の黄金螺旋（ネット不要）",
-        "毎月25日まであと何日か（ネット不要）",
-        "例文つきで1日1語（ネット不要）",
-        "読み・意味・成り立ちメモつき（ネット不要）",
-        "合計と人数を書き換えて使う（ネット不要）",
-        "読んだページを書き換えて使う（ネット不要）",
-        "東京の気温と湿度から計算",
-        "主菜＋副菜＋汁物を日替わり提案（ネット不要）",
-        "1日1か所だけ提案（ネット不要）",
-        "相手の出す手は決まっている（ネット不要）",
-        "更新のたびに振り直し（ネット不要）",
-        "名前リストを書き換えて使う（ネット不要）",
-        "それっぽい格言の自動生成（ネット不要）",
-        "誕生日を書き換え、惑星ごとの年齢（ネット不要）",
-        "猫っぽい短文と顔文字（ネット不要）",
-        "月を大きく＋残り日数（ネット不要）",
-        "今日があと何%か（ネット不要）",
-        "日替わりの伝統色と色コード（ネット不要）",
-        "時間帯の挨拶と時刻だけ（ネット不要）",
+        "金のおよその価格",
+        "黄金比の渦",
+        "給料日まで、あと何日",
+        "例文つきで1日1語",
+        "読み・意味・成り立ちつき",
+        "合計と人数から、1人分の金額",
+        "読んだページと、残りの目安",
+        "気温と湿度から、蒸し暑さを数字で",
+        "主菜・副菜・汁物を毎日提案",
+        "1日1か所だけ提案",
+        "相手の手は、今日はこれ",
+        "タップするたびに振り直し",
+        "今日の当番を、名前から1人選ぶ",
+        "それっぽい格言",
+        "ほかの惑星で数えた、あなたの年齢",
+        "猫っぽいひとことと顔文字",
+        "今月と、残りの日数",
+        "今日があと何%か",
+        "毎日ひとつ、日本の伝統色",
+        "時間に合わせたあいさつ",
         "日替わりの万華鏡アート",
         "雨粒のアート（日替わり）",
         "架空の山の等高線アート",
         "深海の泡アート",
         "タイル模様のアート",
-        "次の水やり日までのカウント（書き換え式）",
-        "中身のメモ（書き換え式）",
+        "次の水やりまで、あと何日",
+        "冷蔵庫の中身のメモ",
         "日替わりのひとこと占い",
         "ラッキーナンバーとアイテム",
         "孵化までのカウントダウン",
@@ -197,41 +197,115 @@ object SampleScripts {
         "日替わり3問の計算ドリル",
         "日替わりで都道府県と県庁所在地",
         "季節のおすすめ星座",
-        "コーヒー豆のメモ（書き換え式）",
-        "朝の夢メモのテンプレ",
+        "コーヒー豆のメモ",
+        "朝、夢を思い出すための問いかけ",
         "日替わりの感謝テーマ",
         "日替わりのコード進行とキー",
-        "サブスク・ポイント・手続きの期限を近い順に静かに表示（書き換え式）",
-        "確定申告など、公表済みの期限を出典付きで表示",
-        "端末AIが今日のひとことを生成（使えない端末では定型文）",
+        "支払いや更新日を、近い順に",
+        "確定申告など、公表された期限と出典",
+        "AIが考える今日のひとこと。使えない機種では決まった言葉",
     )
 
-    /** Update existing copies of these presets without replacing the user's ITEMS. */
-    internal fun upgradeDeadlinePreset(code: String): String {
-        if (!code.startsWith("// 📅 期限レーダー") && !code.startsWith("// 🏛 制度の期限")) return code
+    /**
+     * SHA-256 of bundled samples as earlier versions shipped them. A saved copy
+     * that still matches was never edited, so it can take the current sample.
+     */
+    private val shippedBefore: Map<String, String> = mapOf(
+        // 0.29.2
+        "fd6f3c93bfd35bf5bd0c5f6d64f4f2fb71a310ba759bf947072503ff98069a51" to "deadline-radar",
+        "bd3acfa58b18740f586a6c44138a50b4b8d2e88aa70b310107e6db009442903d" to "seido-deadlines",
+        // 0.31.0, before values could be changed without the code
+        "2abd84db99ede25f10e5aa2b8ce3e167f269b18ad7f6115fa303109c8a33f7e8" to "anim-bounce",
+        "0ec1a03e13edb58e12b1d297b581235afa0e1c44678a4b730087b606819c49c2" to "lunch",
+        "5a15c17e5610fd1d424d275c164e6565fa809f8a1917ca1ff4e4e05449740eab" to "cooking",
+        "93663984cc7fbf2749a3105257e882339c64e58f0c27f215fb8654379577db60" to "cleaning",
+        "5c4fb99708be12b200b8cb8cd053051183e253715ae582d774194b35ed4b5605" to "analog-clock",
+        "295e739f0e4c87eca4f4f33fc3609620709a356302dde844e13bee5e254a7bdd" to "age-planet",
+        "9f24b32693bc8684242bb83055d34117cfd10ee87aac7a3b20a81f11256d3285" to "birthday",
+        "4bcc50af0872a4336924f23ea786f3bea34e60f0b77724b283048b12529a6572" to "bitcoin",
+        "7b264c5f83b0e838e442c8bd5f2cea0a3466dd98451f45b84ced28f25c16a9c3" to "coffee",
+        "e1b9d4a49fd43f47e3fed1500d733f34e7101fb869854b123b53b5b1bfd0a26a" to "days-since",
+        "d702544458f7793a90e0d9438f9b660427037f15d4c5a5bcfecd16bbb391c493" to "deadline-radar",
+        "44c9f9c3f8925e42d11f52d229fa37445b69d11032d27e1ffae7edc824aa901b" to "discomfort",
+        "1fa7d58b98eba906fa3ec9d25e106718edc2ec13ae914aa1d922c1d9cb53af24" to "fridge",
+        "b7839e82d623b5aaf00c75ed976e0ce936a3ce9a4c5f2f04f8b5803ad7b98b24" to "fx-chart",
+        "4498d81a1cb976e3ee3930789fbbc96627ecc23cc392fd4ecb29f72505d1afb9" to "fx-quick",
+        "a793645fda41ab8a16a8dd1abffddf64c8e5f5320c78b6cdf3def3c8c297fcbd" to "gold",
+        "c5f1444abbab49a3d372abd15908e297e9ca0420ac6d695972471f4a45fd54ab" to "iss",
+        "0ac835f4bfc26cbc0792aa045193aa8fa458f694ce9fa7fd3a8e530705c2c0b4" to "laundry",
+        "b1d6324a4dc93256a3d9da87e32d96c19bbe889883b6cca38c409b94c6fccae2" to "life-days",
+        "90f17edbf227dcdc29a8667d37d60ca9633155f473675774d635ae689dac2469" to "monster-egg",
+        "ee0767c3fd2ebe8c132c2f8d6fb6e255981db69db377f2bd46a32fdf539564bf" to "on-this-day",
+        "e8796503c15b30af1aaf9c35fab0bff03c16bb6f42765280d72a229f7aa4124d" to "payday",
+        "859404b43535cd4705755f18ea1bd8137027f818363b26bfbc098c2d984a72ea" to "plant",
+        "f136e79f75acba79c3dbc059d4be9d7cda6c3739dc19b81f35aac9a6ed2d6ec4" to "quake-count",
+        "81875ad3f5a61a04f3718f368df91aa0bbebedb6d380244c03d10bd87e38ac83" to "quake",
+        "fdf8c4242fb02587bedd65518daccf5cc5312ac2ac5c6b41e9ba5ae950fce020" to "reading",
+        "829df03ec90a8f4d1078074c750845ca3eaf661bfe7310ab50424ea8957a2cad" to "roulette",
+        "e3f9132b18d0c72c7c9ed4ee0cdc2d6d24d9ed0baae5685488c2d0905b640942" to "savings",
+        "4eaa0f041a672f243d008b8dcedf3125e4f9c1461a8c2c56d9c8f5ad06bc6bc8" to "showcase-weather",
+        "381f4e3499651653cbabf5146c69b2f0eeb261ed8e77bfb61ef6462e0b2c62c5" to "sunrise",
+        "b7f8915e22b5728fdaa3edabcfa83bf94433a78b88ea11aa453658b6f23b497c" to "trash-day",
+        "cd4ff6d431a858fc9ed14709084cd6a3055be76bd8b8ea1bc6a775ed5044a0f7" to "umbrella",
+        "85ffcc831d0f01cf9d8536d8c31e3a192399143541e260625de1a4c52d2a88fb" to "uv",
+        "e6c3239f458b73fbea5abda309c9ee596bbbd7206a2b40a8b990dd573a041426" to "warikan",
+    )
+
+    /** The radar's part below the user's ITEMS, as earlier versions shipped it. */
+    private val shippedRadarBodies: Set<String> = setOf(
+        "06ba15017f01307bd8da0920bcf5275f4a5b32a9cc12622f99e3341a307bf146",
+        "52d7ce2ad702c53c9610c447992d146fadc8c1f522054fa7a92e1369749a780a",
+    )
+
+    /** Brings a saved copy up to the current sample. Anything the user wrote is kept. */
+    internal fun upgradePreset(code: String): String {
         fun digest(value: String): String = MessageDigest.getInstance("SHA-256")
             .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
-        // Hashes of the 0.29.2 source and the radar's generated section.
-        when (digest(code)) {
-            "fd6f3c93bfd35bf5bd0c5f6d64f4f2fb71a310ba759bf947072503ff98069a51" ->
-                return all[keys.indexOf("deadline-radar")].second
-            "bd3acfa58b18740f586a6c44138a50b4b8d2e88aa70b310107e6db009442903d" ->
-                return all[keys.indexOf("seido-deadlines")].second
-        }
+        shippedBefore[digest(code)]?.let { return all[keys.indexOf(it)].second }
         val boundary = "\n];\n"
-        val body = code.substringAfter(boundary, "")
         if (code.startsWith("// 📅 期限レーダー") &&
-            digest(body) == "06ba15017f01307bd8da0920bcf5275f4a5b32a9cc12622f99e3341a307bf146"
+            digest(code.substringAfter(boundary, "")) in shippedRadarBodies
         ) {
             val updatedBody = all[keys.indexOf("deadline-radar")].second.substringAfter(boundary)
-            return code.substringBefore(boundary) + boundary + updatedBody
+            val items = code.substringBefore(boundary)
+                .replaceFirst("\nconst ITEMS=[", "\n// @edit deadlines 期限\nconst ITEMS=[")
+            return items + boundary + updatedBody
         }
         return code
     }
 
+    /** Finds a preset by any word a person would use for it; every typed word must match. */
+    fun matches(index: Int, query: String): Boolean {
+        fun plain(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFKC).lowercase()
+            .map { if (it in 'ァ'..'ヶ') it - 0x60 else it }.joinToString("")
+        val key = keys[index]
+        val haystack = plain(
+            all[index].first + " " + descs[index] + " " + tags[key].orEmpty().joinToString(" ") + " " + searchWords[key].orEmpty(),
+        )
+        return plain(query).split(Regex("\\s+")).filter { it.isNotEmpty() }.all { it in haystack }
+    }
+
+    /** Everyday words that the name and description don't already contain. */
+    private val searchWords: Map<String, String> = mapOf(
+        "showcase-weather" to "雨 傘 気温 てんき 予報",
+        "umbrella" to "雨 天気 降水",
+        "laundry" to "洗濯 せんたく 天気",
+        "trash-day" to "ゴミ ごみ 収集 燃える 資源 可燃 分別",
+        "birthday" to "誕生日 記念日 家族 プレゼント たんじょうび",
+        "deadline-radar" to "期限 支払い 更新 締め切り 締切 サブスク 保険 予定 リマインダー しはらい",
+        "payday" to "給料 給与 きゅうりょう お金",
+        "savings" to "貯金 貯蓄 お金 目標 ちょきん",
+        "warikan" to "割り勘 飲み会 会計 お金",
+        "fridge" to "買い物 食材 賞味期限 冷蔵庫",
+        "plant" to "水やり 観葉植物 花",
+        "reading" to "読書 本",
+        "daily-art" to "絵 絵画 美術 飾る アート",
+        "days-since" to "記録 禁煙 継続 何日",
+    )
+
     /** The showcase presets: full real-world widgets, offered first when creating. */
-    val featuredKeys: Set<String> = setOf("showcase-weather", "quake", "fx-chart", "analog-clock")
+    val featuredKeys: Set<String> = setOf("showcase-weather", "trash-day", "deadline-radar", "birthday")
 
     /** Newest preset batch (2026-11-25 batch 3); the feed shows them right after the featured ones. */
     val freshKeys: Set<String> = setOf("kaleido", "rain-window", "topo", "bubbles", "tile-pattern", "plant", "fridge", "fortune-cookie", "lucky", "monster-egg", "tide", "quake-count", "era", "seconds-today", "proverb", "math-drill", "pref", "constellation", "coffee", "dream", "gratitude", "chord", "deadline-radar", "seido-deadlines", "ai-hitokoto")
@@ -251,11 +325,11 @@ object SampleScripts {
 
         /** Genre tags per preset key (v0.26.0); the feed filters by these. */
     val tags: Map<String, List<String>> = mapOf(
-        "showcase-weather" to listOf("📡 実データ"),
-        "quake" to listOf("📡 実データ"),
-        "fx-chart" to listOf("📡 実データ"),
+        "showcase-weather" to listOf("📡 最新情報"),
+        "quake" to listOf("📡 最新情報"),
+        "fx-chart" to listOf("📡 最新情報"),
         "analog-clock" to listOf("🕐 時計と暦"),
-        "iss" to listOf("📡 実データ"),
+        "iss" to listOf("📡 最新情報"),
         "moon" to listOf("🕐 時計と暦"),
         "days-since" to listOf("🕐 時計と暦"),
         "daily-art" to listOf("🎨 アート"),
@@ -273,12 +347,12 @@ object SampleScripts {
         "orbit" to listOf("🕐 時計と暦"),
         "maze" to listOf("🎨 アート"),
         "star-chart" to listOf("🎨 アート"),
-        "on-this-day" to listOf("📚 ことば・学び", "📡 実データ"),
-        "umbrella" to listOf("📡 実データ", "🧺 生活"),
-        "laundry" to listOf("📡 実データ", "🧺 生活"),
-        "uv" to listOf("📡 実データ"),
-        "sunrise" to listOf("📡 実データ", "🕐 時計と暦"),
-        "fx-quick" to listOf("📡 実データ"),
+        "on-this-day" to listOf("📚 ことば・学び", "📡 最新情報"),
+        "umbrella" to listOf("📡 最新情報", "🧺 生活"),
+        "laundry" to listOf("📡 最新情報", "🧺 生活"),
+        "uv" to listOf("📡 最新情報"),
+        "sunrise" to listOf("📡 最新情報", "🕐 時計と暦"),
+        "fx-quick" to listOf("📡 最新情報"),
         "trash-day" to listOf("🧺 生活"),
         "next-holiday" to listOf("🕐 時計と暦", "🧺 生活"),
         "birthday" to listOf("🧺 生活", "🕐 時計と暦"),
@@ -301,15 +375,15 @@ object SampleScripts {
         "face" to listOf("🎨 アート", "🎲 お遊び"),
         "senryu" to listOf("📚 ことば・学び", "🎲 お遊び"),
         "qr-mock" to listOf("🎨 アート", "🎲 お遊び"),
-        "bitcoin" to listOf("📡 実データ"),
-        "gold" to listOf("📡 実データ"),
+        "bitcoin" to listOf("📡 最新情報"),
+        "gold" to listOf("📡 最新情報"),
         "spiral" to listOf("🎨 アート"),
         "payday" to listOf("🧺 生活", "🕐 時計と暦"),
         "english" to listOf("📚 ことば・学び"),
         "kanji" to listOf("📚 ことば・学び"),
         "warikan" to listOf("🧺 生活"),
         "reading" to listOf("🧺 生活", "📚 ことば・学び"),
-        "discomfort" to listOf("📡 実データ"),
+        "discomfort" to listOf("📡 最新情報"),
         "cooking" to listOf("🧺 生活"),
         "cleaning" to listOf("🧺 生活"),
         "janken" to listOf("🎲 お遊び"),
@@ -333,7 +407,7 @@ object SampleScripts {
         "lucky" to listOf("🎲 お遊び"),
         "monster-egg" to listOf("🎲 お遊び"),
         "tide" to listOf("🕐 時計と暦"),
-        "quake-count" to listOf("📡 実データ"),
+        "quake-count" to listOf("📡 最新情報"),
         "era" to listOf("🕐 時計と暦"),
         "seconds-today" to listOf("🕐 時計と暦"),
         "proverb" to listOf("📚 ことば・学び"),
@@ -351,7 +425,7 @@ object SampleScripts {
 
     /** Tag display order in the feed's filter row. */
     val tagOrder: List<String> = listOf(
-        "📡 実データ",
+        "📡 最新情報",
         "🎨 アート",
         "🧺 生活",
         "🎲 お遊び",
@@ -360,11 +434,13 @@ object SampleScripts {
     )
 
     val all: List<Pair<String, String>> = listOf(
-        "🌤 東京の天気" to """
-// プリセット: 東京の天気 3.2（Open-Meteo、APIキー不要の実データ）
+        "🌤 天気予報" to """
+// プリセット: 天気予報 3.3（Open-Meteo、APIキー不要の実データ）
 // 3.1の全機能（気温曲線・降水確率・太陽の弧・7日間予報・時間帯パレット）に
 // 「キャッシュ優先」を追加：30分以内のデータが端末内にあれば通信せず即表示し、
 // 時間切れそのものを起きにくくした。古い時だけ取りに行き、失敗したら前回分を出す。
+// @edit place 地域
+const PLACE = {"name":"東京","lat":35.6762,"lon":139.6503};
 function codeInfo(c) {
   if (c === 0) return ["☀️", "快晴"];
   if (c <= 2) return ["🌤️", "晴れ"];
@@ -409,7 +485,7 @@ function tempColor(t) {
 }
 
 async function loadWeather() {
-  const url = "https://api.open-meteo.com/v1/forecast?latitude=35.6762&longitude=139.6503" +
+  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + PLACE.lat + "&longitude=" + PLACE.lon +
     "&current=temperature_2m,apparent_temperature,weather_code,relative_humidity_2m,wind_speed_10m,wind_direction_10m,pressure_msl" +
     "&hourly=temperature_2m,precipitation_probability" +
     "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max,uv_index_max" +
@@ -417,8 +493,11 @@ async function loadWeather() {
   // Cache-first: data younger than 30 minutes renders instantly with NO
   // network at all, so a slow connection cannot time the widget out.
   let cached = null;
+  // A forecast saved for another place must never appear under this name.
+  const here = PLACE.lat + "," + PLACE.lon;
+  const cachedHere = (Storage.get("wx_place") || "35.6762,139.6503") === here;
   const raw = Storage.get("wx_cache");
-  if (raw) {
+  if (raw && cachedHere) {
     try {
       const d = JSON.parse(raw);
       // Caches written by older versions lack the new fields; treat as a miss.
@@ -432,6 +511,7 @@ async function loadWeather() {
     const res = await fetch(url);
     const d = await res.json();
     Storage.set("wx_cache", JSON.stringify(d));
+    Storage.set("wx_place", here);
     Storage.set("wx_cache_at", String(Date.now()));
     return { d: d, cachedAt: 0, stale: false };
   } catch (e) {
@@ -478,7 +558,7 @@ widget.setPadding(14, 14, 14, 14);
 const head = widget.addStack();
 head.layoutHorizontally();
 head.alignItems = "center";
-const title = head.addText("🌤 東京の天気");
+const title = head.addText("🌤 " + PLACE.name + "の天気");
 title.font = Font.boldSystemFont(14);
 title.textColor = new Color(pal.accent);
 head.addSpacer();
@@ -632,12 +712,7 @@ try {
     note.textColor = new Color(pal.warn);
   }
 } catch (e) {
-  const err = widget.addText("取得に失敗: " + e.message);
-  err.font = Font.systemFont(13);
-  err.textColor = new Color(pal.warn);
-  const hint = widget.addText("通信できる場所で、ウィジェットをタップすると再取得します。");
-  hint.font = Font.systemFont(11);
-  hint.textColor = new Color(pal.sub);
+  throw new Error("天気を取得できませんでした。通信を確認してください。");
 }
 
 Script.setWidget(widget);
@@ -763,9 +838,7 @@ try {
     line.textColor = new Color("#cbd5e1");
   }
 } catch (e) {
-  const err = widget.addText("取得に失敗: " + e.message);
-  err.font = Font.systemFont(13);
-  err.textColor = new Color("#ffab7a");
+  throw new Error("地震の情報を取得できませんでした。通信を確認してください。");
 }
 
 Script.setWidget(widget);
@@ -857,9 +930,7 @@ try {
   foot.font = Font.systemFont(10);
   foot.textColor = new Color("#6b7280");
 } catch (e) {
-  const err = widget.addText("取得に失敗: " + e.message);
-  err.font = Font.systemFont(13);
-  err.textColor = new Color("#ffab7a");
+  throw new Error("レートを取得できませんでした。通信を確認してください。");
 }
 
 Script.setWidget(widget);
@@ -913,7 +984,7 @@ cv.line(C, C, sp[0], sp[1], "#f78fb8", 2);
 cv.circle(C, C, 4, "#f78fb8");
 row.addSpacer();
 
-const cap = widget.addText("タップで更新");
+const cap = widget.addText(now.getHours() + ":" + String(mi).padStart(2, "0") + " 時点");
 cap.font = Font.systemFont(10);
 cap.textColor = new Color("#6b7280");
 cap.align = "center";
@@ -922,8 +993,9 @@ Script.setWidget(widget);
 """.trimIndent(),
         "🛰 ISSはいまここ" to """
 // プリセット: ISSはいまここ（wheretheiss.at、キー不要の実データ）
-// 国際宇宙ステーションの現在位置と、大阪からの距離を表示
-const OSAKA = { lat: 34.6937, lon: 135.5023 };
+// 国際宇宙ステーションの現在位置と、選んだ地域からの距離を表示
+// @edit place 地域
+const PLACE = {"name":"大阪","lat":34.6937,"lon":135.5023};
 function distKm(lat1, lon1, lat2, lon2) {
   const R = 6371;
   const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -963,7 +1035,7 @@ try {
   meta.textColor = new Color("#9ca3af");
 
   widget.addSpacer(8);
-  // 経度バンド: 横軸が経度、縦軸が緯度の小さな地図。大阪の位置とISSの位置を点で打つ
+  // 経度バンド: 横軸が経度、縦軸が緯度の小さな地図。選んだ地域とISSの位置を点で打つ
   const W = 232, H = 52;
   const cv = widget.addCanvas(W, H);
   cv.rect(0, 0, W, H, "#0b1220");
@@ -972,24 +1044,22 @@ try {
     cv.line(gx, 0, gx, H, "#1f2937", 1);
   }
   cv.line(0, H / 2, W, H / 2, "#1f2937", 1);
-  const ox = (OSAKA.lon + 180) / 360 * W;
-  const oy = (90 - OSAKA.lat) / 180 * H;
+  const ox = (PLACE.lon + 180) / 360 * W;
+  const oy = (90 - PLACE.lat) / 180 * H;
   cv.circle(ox, oy, 3, "#f78fb8");
   const ix = (lon + 180) / 360 * W;
   const iy = (90 - lat) / 180 * H;
   cv.circle(ix, iy, 4, "#facc15");
   cv.text(Math.min(ix + 6, W - 26), Math.max(iy - 5, 0), "ISS", 9, "#facc15", true);
-  cv.text(Math.max(ox - 24, 0), Math.min(oy + 4, H - 10), "大阪", 9, "#f78fb8", false);
+  cv.text(Math.max(ox - 24, 0), Math.min(oy + 4, H - 10), PLACE.name, 9, "#f78fb8", false);
 
   widget.addSpacer(6);
-  const dk = distKm(OSAKA.lat, OSAKA.lon, lat, lon);
-  const near = widget.addText("大阪の地表から約 " + fmt(dk) + " km の地点の上空");
+  const dk = distKm(PLACE.lat, PLACE.lon, lat, lon);
+  const near = widget.addText(PLACE.name + "の地表から約 " + fmt(dk) + " km の地点の上空");
   near.font = Font.systemFont(12);
   near.textColor = new Color("#e0f2fb");
 } catch (e) {
-  const err = widget.addText("取得に失敗: " + e.message);
-  err.font = Font.systemFont(13);
-  err.textColor = new Color("#ffab7a");
+  throw new Error("現在位置を取得できませんでした。通信を確認してください。");
 }
 
 Script.setWidget(widget);
@@ -1066,9 +1136,10 @@ Script.setWidget(widget);
         "📌 あれから○日" to """
 // プリセット: あれから○日（Storageで開始日を覚える）
 // 初回実行日に「今日」を記録し、経過日数を数え続ける。
-// 出来事の名前を変えたいときは下の EVENT を書き換えてください。
-// 開始日を指定したいときは START に "2026-01-01" の形で書いてください（空なら初回実行日）。
+// START が空なら、最初に表示した日から数えます。
+// @edit text 出来事
 const EVENT = "これを使い始めて";
+// @edit date はじまりの日 | 選ばなければ、今日から数えます。
 const START = "";
 
 function todayStr(d) {
@@ -1534,7 +1605,7 @@ bar.text(0, 15, "1", 8, FAINT, false);
 
 Script.setWidget(widget);
 """.trimIndent(),
-        "Hello＋現在時刻" to """
+        "👋 Hello と時刻" to """
 // Scriptlet サンプル: Hello + 現在時刻（いちばん小さな例）
 // ウィジェットは「更新された時点」の時刻を表示します（Androidの仕様で定期更新は最短30分）
 const widget = new ListWidget();
@@ -1560,7 +1631,7 @@ date.textColor = new Color("#9ca3af");
 
 Script.setWidget(widget);
 """.trimIndent(),
-        "🎞 ゆらゆらボール（アニメ実験）" to """
+        "🎞 ゆらゆらボール" to """
 // プリセット: ゆらゆらボール（アニメ実験）
 // 「Scriptlet アニメ（実験）」ウィジェット専用。Script.animate でアニメ宣言し、
 // ホストが frame（コマ番号）と elapsedMs（開始からの経過）を渡して毎コマ再実行する。
@@ -1594,8 +1665,6 @@ const sbounce = Math.abs(Math.sin(t * 2.6 - 0.9));
 const sy = 102 - sbounce * 30;
 cv.circle(sx, sy, 9, "#CE9BE8");
 cv.circle(sx - 3, sy - 3, 3, "#F1E6F7");
-
-cv.text(12, 110, "frame " + frame, 11, "#6B5560", false);
 
 Script.setWidget(widget);
 """.trimIndent(),
@@ -1996,24 +2065,24 @@ try {
   src.font = Font.systemFont(10);
   src.textColor = new Color("#8a8272");
 } catch (e) {
-  const err = widget.addText("歴史データを取得できませんでした（通信環境をご確認ください）");
-  err.font = Font.systemFont(12);
-  err.textColor = new Color("#ffab7a");
+  throw new Error("今日の出来事を取得できませんでした。通信を確認してください。");
 }
 Script.setWidget(widget);
 """.trimIndent(),
         "☂️ 傘いる？" to """
 // プリセット: 傘いる？（東京の降水確率だけを超大きく、本物のデータ）
 // 天気ぜんぶは要らない。「傘を持つか」だけ知りたい朝のための単機能版
+// @edit place 地域
+const PLACE = {"name":"東京","lat":35.6762,"lon":139.6503};
 const widget = new ListWidget();
 widget.backgroundColor = new Color("#0f2233");
 widget.setPadding(14, 14, 14, 14);
-const title = widget.addText("☂️ 傘いる？（東京）");
+const title = widget.addText("☂️ 傘いる？（" + PLACE.name + "）");
 title.font = Font.boldSystemFont(14);
 title.textColor = new Color("#7cc7f0");
 widget.addSpacer(10);
 try {
-  const url = "https://api.open-meteo.com/v1/forecast?latitude=35.6762&longitude=139.6503&daily=precipitation_probability_max&timezone=Asia%2FTokyo";
+  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + PLACE.lat + "&longitude=" + PLACE.lon + "&daily=precipitation_probability_max&timezone=Asia%2FTokyo";
   const res = await fetch(url);
   const d = await res.json();
   const p = d.daily.precipitation_probability_max[0];
@@ -2036,24 +2105,24 @@ try {
   credit.font = Font.systemFont(10);
   credit.textColor = new Color("#7d94b8");
 } catch (e) {
-  const err = widget.addText("天気を取得できませんでした");
-  err.font = Font.systemFont(13);
-  err.textColor = new Color("#ffab7a");
+  throw new Error("天気を取得できませんでした。通信を確認してください。");
 }
 Script.setWidget(widget);
 """.trimIndent(),
         "👕 洗濯指数" to """
 // プリセット: 洗濯指数（外干しできる？を天気から判定、本物のデータ）
 // 降水確率・気温・風から「干せる／微妙／部屋干し」を出す生活指数
+// @edit place 地域
+const PLACE = {"name":"東京","lat":35.6762,"lon":139.6503};
 const widget = new ListWidget();
 widget.backgroundColor = new Color("#10222b");
 widget.setPadding(14, 14, 14, 14);
-const title = widget.addText("👕 洗濯指数（東京）");
+const title = widget.addText("👕 洗濯指数（" + PLACE.name + "）");
 title.font = Font.boldSystemFont(14);
 title.textColor = new Color("#7cc7f0");
 widget.addSpacer(10);
 try {
-  const url = "https://api.open-meteo.com/v1/forecast?latitude=35.6762&longitude=139.6503&daily=precipitation_probability_max,temperature_2m_max,wind_speed_10m_max&timezone=Asia%2FTokyo";
+  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + PLACE.lat + "&longitude=" + PLACE.lon + "&daily=precipitation_probability_max,temperature_2m_max,wind_speed_10m_max&timezone=Asia%2FTokyo";
   const res = await fetch(url);
   const d = await res.json();
   const rain = d.daily.precipitation_probability_max[0] || 0;
@@ -2080,24 +2149,24 @@ try {
   credit.font = Font.systemFont(10);
   credit.textColor = new Color("#7d94b8");
 } catch (e) {
-  const err = widget.addText("天気を取得できませんでした");
-  err.font = Font.systemFont(13);
-  err.textColor = new Color("#ffab7a");
+  throw new Error("天気を取得できませんでした。通信を確認してください。");
 }
 Script.setWidget(widget);
 """.trimIndent(),
         "🧴 UV指数" to """
 // プリセット: UV指数（今日の紫外線の強さ、本物のデータ）
 // 数値と対策をひとこと。日焼け止めを塗るかどうかの判断材料に
+// @edit place 地域
+const PLACE = {"name":"東京","lat":35.6762,"lon":139.6503};
 const widget = new ListWidget();
 widget.backgroundColor = new Color("#2b1a10");
 widget.setPadding(14, 14, 14, 14);
-const title = widget.addText("🧴 UV指数（東京）");
+const title = widget.addText("🧴 UV指数（" + PLACE.name + "）");
 title.font = Font.boldSystemFont(14);
 title.textColor = new Color("#ffab7a");
 widget.addSpacer(10);
 try {
-  const url = "https://api.open-meteo.com/v1/forecast?latitude=35.6762&longitude=139.6503&daily=uv_index_max&timezone=Asia%2FTokyo";
+  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + PLACE.lat + "&longitude=" + PLACE.lon + "&daily=uv_index_max&timezone=Asia%2FTokyo";
   const res = await fetch(url);
   const d = await res.json();
   const uv = d.daily.uv_index_max[0];
@@ -2122,26 +2191,26 @@ try {
   credit.font = Font.systemFont(10);
   credit.textColor = new Color("#d8cfc2");
 } catch (e) {
-  const err = widget.addText("UVデータを取得できませんでした");
-  err.font = Font.systemFont(13);
-  err.textColor = new Color("#ffab7a");
+  throw new Error("紫外線の情報を取得できませんでした。通信を確認してください。");
 }
 Script.setWidget(widget);
 """.trimIndent(),
         "🌅 日の出・日の入り" to """
 // プリセット: 日の出・日の入り（東京、本物のデータ）
 // 朝ランや写真の計画に。日の長さも一緒に出す
+// @edit place 地域
+const PLACE = {"name":"東京","lat":35.6762,"lon":139.6503};
 function hm(iso) { return iso.slice(11, 16); }
 function toMin(iso) { return Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16)); }
 const widget = new ListWidget();
 widget.backgroundColor = new Color("#241a2e");
 widget.setPadding(14, 14, 14, 14);
-const title = widget.addText("🌅 日の出・日の入り（東京）");
+const title = widget.addText("🌅 日の出・日の入り（" + PLACE.name + "）");
 title.font = Font.boldSystemFont(14);
 title.textColor = new Color("#ce9be8");
 widget.addSpacer(10);
 try {
-  const url = "https://api.open-meteo.com/v1/forecast?latitude=35.6762&longitude=139.6503&daily=sunrise,sunset&timezone=Asia%2FTokyo";
+  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + PLACE.lat + "&longitude=" + PLACE.lon + "&daily=sunrise,sunset&timezone=Asia%2FTokyo";
   const res = await fetch(url);
   const d = await res.json();
   const rise = d.daily.sunrise[0], set = d.daily.sunset[0];
@@ -2171,9 +2240,7 @@ try {
   credit.font = Font.systemFont(10);
   credit.textColor = new Color("#d8cfc2");
 } catch (e) {
-  const err = widget.addText("太陽データを取得できませんでした");
-  err.font = Font.systemFont(13);
-  err.textColor = new Color("#ffab7a");
+  throw new Error("日の出の時刻を取得できませんでした。通信を確認してください。");
 }
 Script.setWidget(widget);
 """.trimIndent(),
@@ -2214,24 +2281,24 @@ try {
   sub.font = Font.systemFont(11);
   sub.textColor = new Color("#7fae8f");
 } catch (e) {
-  const err = widget.addText("レートを取得できませんでした");
-  err.font = Font.systemFont(13);
-  err.textColor = new Color("#ffab7a");
+  throw new Error("レートを取得できませんでした。通信を確認してください。");
 }
 Script.setWidget(widget);
 """.trimIndent(),
         "🗑 今日のゴミ" to """
 // プリセット: ゴミの日（曜日で判定、ネット不要）
-// ↓のルールを自分の地域に書き換えて使う想定のテンプレ。
-// 0=日 1=月 2=火 3=水 4=木 5=金 6=土 ／「」内は表示名
-const RULES = {
-  1: "燃えるゴミ", 4: "燃えるゴミ",
-  2: "資源ゴミ（缶・びん・ペット）",
-  3: "燃えないゴミ",
-  5: "プラスチック",
-  6: "古紙・ダンボール",
-  0: "収集なし"
-};
+// 「第2・4 燃えないゴミ」のように書くと、その週だけ出す
+// @edit week 曜日ごとの収集 | 第2・第4週だけなら「第2・4 燃えないゴミ」。2つあるときは「、」で区切ります。
+const RULES = ["", "燃えるゴミ", "資源ゴミ（缶・びん・ペット）", "燃えないゴミ", "燃えるゴミ", "プラスチック", "古紙・ダンボール"];
+function collect(d) {
+  const nth = String(Math.ceil(d.getDate() / 7));
+  const half = RULES[d.getDay()].replace(/[１-５]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); });
+  return half.split("、").map(function (s) {
+    const m = /^第([1-5](?:[・,，]第?[1-5])*)週?\s*(.+)$/.exec(s.trim());
+    if (!m) return s.trim();
+    return m[1].indexOf(nth) >= 0 ? m[2] : "";
+  }).filter(Boolean).join("、") || "収集なし";
+}
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 const now = new Date();
 const widget = new ListWidget();
@@ -2241,19 +2308,15 @@ const title = widget.addText("🗑 今日のゴミ");
 title.font = Font.boldSystemFont(14);
 title.textColor = new Color("#86efac");
 widget.addSpacer(10);
-const today = RULES[now.getDay()];
+const today = collect(now);
 const big = widget.addText(today);
 big.font = Font.boldSystemFont(today.length > 8 ? 20 : 26);
 big.textColor = new Color("#ffffff");
 widget.addSpacer(6);
-const tmr = new Date(now.getTime() + 86400000);
-const sub = widget.addText("明日（" + WD[tmr.getDay()] + "）は " + RULES[tmr.getDay()]);
-sub.font = Font.systemFont(13);
+const tmr = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+const sub = widget.addText("明日（" + WD[tmr.getDay()] + "）は " + collect(tmr));
+sub.font = Font.systemFont(15);
 sub.textColor = new Color("#a7c4b5");
-widget.addSpacer(4);
-const note = widget.addText("※ ルールはコード内の RULES を書き換えてください");
-note.font = Font.systemFont(11);
-note.textColor = new Color("#5f7a6a");
 Script.setWidget(widget);
 """.trimIndent(),
         "🎌 次の祝日" to """
@@ -2312,17 +2375,23 @@ Script.setWidget(widget);
 """.trimIndent(),
         "🎂 誕生日カウント" to """
 // プリセット: 誕生日カウント（大切な日まであと何日、ネット不要）
-// ↓の名前と月日を書き換えて使う想定のテンプレ
+// @edit text 名前
 const WHO = "大切な人";
-const MONTH = 4, DAY = 29; // 例: 4月29日
+// @edit monthday 誕生日
+const DAY = "04-29";
+// 2月29日生まれは、うるう年でない年は2月28日に数える
+function birthdayIn(year) {
+  const month = Number(DAY.slice(0, 2));
+  return new Date(year, month - 1, Math.min(Number(DAY.slice(3)), new Date(year, month, 0).getDate()));
+}
 function dayDiff(a, b) {
   const da = new Date(a.getFullYear(), a.getMonth(), a.getDate());
   const db = new Date(b.getFullYear(), b.getMonth(), b.getDate());
   return Math.round((db - da) / 86400000);
 }
 const now = new Date();
-let target = new Date(now.getFullYear(), MONTH - 1, DAY);
-if (dayDiff(now, target) < 0) target = new Date(now.getFullYear() + 1, MONTH - 1, DAY);
+let target = birthdayIn(now.getFullYear());
+if (dayDiff(now, target) < 0) target = birthdayIn(now.getFullYear() + 1);
 const left = dayDiff(now, target);
 const widget = new ListWidget();
 widget.backgroundColor = new Color("#2b1428");
@@ -2357,9 +2426,11 @@ Script.setWidget(widget);
 """.trimIndent(),
         "🐷 貯金メーター" to """
 // プリセット: 貯金メーター（目標までの進み具合、ネット不要）
-// ↓の3つを書き換えて使う想定のテンプレ。貯まったら NOW を更新するだけ
+// @edit text 何のために
 const LABEL = "旅行資金";
+// @edit count 目標（円）
 const GOAL = 300000;
+// @edit number いま貯まった額（円）
 const NOW = 126000;
 function fmt(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
 const pct = Math.min(1, NOW / GOAL);
@@ -2381,7 +2452,7 @@ const line = widget.addText("¥" + fmt(NOW) + " / ¥" + fmt(GOAL) + "（" + Math
 line.font = Font.systemFont(13);
 line.textColor = new Color("#d8e8e8");
 widget.addSpacer(2);
-const left = widget.addText("ゴールまで あと ¥" + fmt(GOAL - NOW));
+const left = widget.addText(NOW >= GOAL ? "目標に届きました" : "ゴールまで あと ¥" + fmt(GOAL - NOW));
 left.font = Font.systemFont(12);
 left.textColor = new Color("#7d94b8");
 Script.setWidget(widget);
@@ -2558,21 +2629,22 @@ function mulberry32(a) {
 const now = new Date();
 const seedNum = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
 const rnd = mulberry32(seedNum * 37 + 17);
+// @edit lines お店や料理 | 1行に1つずつ。「：」のあとは、ひとことになります。
 const MENU = [
-  ["🍜", "ラーメン", "今日は麺の日。替え玉は自由"],
-  ["🍛", "カレー", "スパイスで午後を乗り切る"],
-  ["🍣", "寿司", "ちょっと贅沢にいく日"],
-  ["🍔", "ハンバーガー", "がっつりいくなら今日"],
-  ["🍝", "パスタ", "迷ったらトマト系"],
-  ["🍱", "定食", "バランスよく、が正解の日"],
-  ["🥗", "サラダ＋スープ", "軽めにして午後の眠気を回避"],
-  ["🍙", "おにぎり", "軽く済ませて時間を買う日"],
-  ["🍤", "天ぷら", "揚げたての音を聞きにいく"],
-  ["🥪", "サンドイッチ", "片手で食べられる余裕を"],
-  ["🍲", "鍋焼きうどん", "温かいもので整える日"],
-  ["🌮", "タコス", "いつもと違う味に挑戦"]
+  "🍜 ラーメン：今日は麺の日。替え玉は自由",
+  "🍛 カレー：スパイスで午後を乗り切る",
+  "🍣 寿司：ちょっと贅沢にいく日",
+  "🍔 ハンバーガー：がっつりいくなら今日",
+  "🍝 パスタ：迷ったらトマト系",
+  "🍱 定食：バランスよく、が正解の日",
+  "🥗 サラダ＋スープ：軽めにして午後の眠気を回避",
+  "🍙 おにぎり：軽く済ませて時間を買う日",
+  "🍤 天ぷら：揚げたての音を聞きにいく",
+  "🥪 サンドイッチ：片手で食べられる余裕を",
+  "🍲 鍋焼きうどん：温かいもので整える日",
+  "🌮 タコス：いつもと違う味に挑戦"
 ];
-const pick = MENU[Math.floor(rnd() * MENU.length)];
+const pick = MENU[Math.floor(rnd() * MENU.length)].split("：");
 const widget = new ListWidget();
 widget.backgroundColor = new Color("#2b1d10");
 widget.setPadding(14, 14, 14, 14);
@@ -2580,11 +2652,11 @@ const title = widget.addText("🍽 ランチ占い");
 title.font = Font.boldSystemFont(14);
 title.textColor = new Color("#ffab7a");
 widget.addSpacer(10);
-const big = widget.addText(pick[0] + " " + pick[1]);
+const big = widget.addText(pick[0]);
 big.font = Font.boldSystemFont(28);
 big.textColor = new Color("#ffffff");
 widget.addSpacer(4);
-const sub = widget.addText(pick[2]);
+const sub = widget.addText(pick.slice(1).join("："));
 sub.font = Font.systemFont(13);
 sub.textColor = new Color("#e8dcc8");
 widget.addSpacer(4);
@@ -2751,8 +2823,8 @@ Script.setWidget(widget);
 """.trimIndent(),
         "🌱 人生カウンタ" to """
 // プリセット: 人生○日目（生まれてから何日目か、ネット不要）
-// ↓の誕生日を自分のものに書き換えて使う想定のテンプレ
-const BIRTH = "1998-11-11"; // 例: 1998年11月11日
+// @edit date 生まれた日
+const BIRTH = "1998-11-11";
 function dayDiff(a, b) {
   const da = new Date(a.getFullYear(), a.getMonth(), a.getDate());
   const db = new Date(b.getFullYear(), b.getMonth(), b.getDate());
@@ -3142,9 +3214,7 @@ try {
   credit.font = Font.systemFont(10);
   credit.textColor = new Color("#a08b6d");
 } catch (e) {
-  const err = widget.addText("価格を取得できませんでした");
-  err.font = Font.systemFont(13);
-  err.textColor = new Color("#ffab7a");
+  throw new Error("価格を取得できませんでした。通信を確認してください。");
 }
 Script.setWidget(widget);
 """.trimIndent(),
@@ -3181,9 +3251,7 @@ try {
   credit.font = Font.systemFont(10);
   credit.textColor = new Color("#8a8272");
 } catch (e) {
-  const err = widget.addText("価格を取得できませんでした");
-  err.font = Font.systemFont(13);
-  err.textColor = new Color("#ffab7a");
+  throw new Error("価格を取得できませんでした。通信を確認してください。");
 }
 Script.setWidget(widget);
 """.trimIndent(),
@@ -3235,12 +3303,14 @@ Script.setWidget(widget);
 """.trimIndent(),
         "💴 次の給料日" to """
 // プリセット: 次の給料日（ネット不要）
-// 給料日は毎月25日想定。違う人は下の PAYDAY を書き換えて
+// 31日がない月は、月の最後の日に数える
+// @edit day 給料日
 const PAYDAY = 25;
 const now = new Date();
 const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
-let next = new Date(y, m, PAYDAY);
-if (d > PAYDAY) next = new Date(y, m + 1, PAYDAY);
+function paydayIn(month) { return new Date(y, month, Math.min(PAYDAY, new Date(y, month + 1, 0).getDate())); }
+let next = paydayIn(m);
+if (d > next.getDate()) next = paydayIn(m + 1);
 const days = Math.round((new Date(next.getFullYear(), next.getMonth(), next.getDate()) - new Date(y, m, d)) / 86400000);
 const widget = new ListWidget();
 widget.backgroundColor = new Color("#132117");
@@ -3257,7 +3327,7 @@ if (days === 0) {
   const big = widget.addText("あと " + days + " 日");
   big.font = Font.boldSystemFont(30);
   big.textColor = new Color("#ffffff");
-  const sub = widget.addText((next.getMonth() + 1) + "月" + next.getDate() + "日（毎月" + PAYDAY + "日想定）");
+  const sub = widget.addText((next.getMonth() + 1) + "月" + next.getDate() + "日");
   sub.font = Font.systemFont(12);
   sub.textColor = new Color("#7fae8f");
 }
@@ -3377,9 +3447,10 @@ Script.setWidget(widget);
 """.trimIndent(),
         "🧾 割り勘計算" to """
 // プリセット: 割り勘計算（ネット不要）
-// ↓ 金額と人数を書き換えて使ってください
-const TOTAL = 12800;  // 合計金額（円）
-const PEOPLE = 4;     // 人数
+// @edit number 合計（円）
+const TOTAL = 12800;
+// @edit count 人数
+const PEOPLE = 4;
 function fmt(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
 const per = TOTAL / PEOPLE;
 const perRound = Math.ceil(per / 100) * 100; // 100円単位で切り上げた集金額
@@ -3409,11 +3480,12 @@ Script.setWidget(widget);
 """.trimIndent(),
         "📚 読書メーター" to """
 // プリセット: 読書メーター（ネット不要）
-// ↓ 本の総ページと、いま読んだページを書き換えて
+// @edit count 本のページ数
 const TOTAL_PAGES = 320;
+// @edit number 読んだページ
 const NOW_PAGE = 128;
 const pct = Math.max(0, Math.min(1, NOW_PAGE / TOTAL_PAGES));
-const left = TOTAL_PAGES - NOW_PAGE;
+const left = Math.max(0, TOTAL_PAGES - NOW_PAGE);
 const widget = new ListWidget();
 widget.backgroundColor = new Color("#201812");
 widget.setPadding(14, 14, 14, 14);
@@ -3433,7 +3505,7 @@ row.layoutHorizontally();
 row.addProgress(pct, "#f59e0b", "#3a2d1d");
 widget.addSpacer(4);
 const per = Math.ceil(left / 14);
-const foot = widget.addText("1日 " + per + " ページで2週間で読了ペース");
+const foot = widget.addText(left === 0 ? "読み終わりました" : "1日 " + per + " ページで2週間で読了ペース");
 foot.font = Font.systemFont(11);
 foot.textColor = new Color("#a08b6d");
 Script.setWidget(widget);
@@ -3441,16 +3513,17 @@ Script.setWidget(widget);
         "🥵 不快指数" to """
 // プリセット: 不快指数（Open-Meteo、東京の本物のデータ）
 // 気温と湿度から不快指数を計算。数字の目安つき
-const LAT = 35.6762, LON = 139.6503; // 東京
+// @edit place 地域
+const PLACE = {"name":"東京","lat":35.6762,"lon":139.6503};
 const widget = new ListWidget();
 widget.backgroundColor = new Color("#241408");
 widget.setPadding(14, 14, 14, 14);
-const title = widget.addText("🥵 不快指数（東京）");
+const title = widget.addText("🥵 不快指数（" + PLACE.name + "）");
 title.font = Font.boldSystemFont(14);
 title.textColor = new Color("#ffab7a");
 widget.addSpacer(8);
 try {
-  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + LAT + "&longitude=" + LON + "&current=temperature_2m,relative_humidity_2m&timezone=Asia%2FTokyo";
+  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + PLACE.lat + "&longitude=" + PLACE.lon + "&current=temperature_2m,relative_humidity_2m&timezone=Asia%2FTokyo";
   const res = await fetch(url);
   const d = await res.json();
   const t = d.current.temperature_2m, rh = d.current.relative_humidity_2m;
@@ -3479,17 +3552,18 @@ try {
   credit.font = Font.systemFont(10);
   credit.textColor = new Color("#c9b8a6");
 } catch (e) {
-  const err = widget.addText("データを取得できませんでした");
-  err.font = Font.systemFont(13);
-  err.textColor = new Color("#ffab7a");
+  throw new Error("天気を取得できませんでした。通信を確認してください。");
 }
 Script.setWidget(widget);
 """.trimIndent(),
         "🍳 今日の献立" to """
 // プリセット: 今日の献立（ネット不要）
 // 主菜＋副菜＋汁物を日替わりで組み合わせる、夕食の迷い解消
+// @edit lines 主菜 | 1行に1つずつ書きます。
 const MAINS = ["鶏の照り焼き", "鮭の塩焼き", "豚の生姜焼き", "麻婆豆腐", "鶏の唐揚げ", "サバの味噌煮", "ハンバーグ", "肉じゃが", "エビチリ", "親子丼", "豚キムチ炒め", "ブリの照り焼き", "カレイの煮付け", "鶏の南蛮漬け", "回鍋肉"];
+// @edit lines 副菜
 const SIDES = ["ほうれん草のおひたし", "きんぴらごぼう", "ポテトサラダ", "冷奴", "もやしナムル", "ひじきの煮物", "トマトのマリネ", "ブロッコリーの胡麻和え", "切り干し大根", "ピーマンの塩昆布和え", "なすの揚げ浸し", "かぼちゃの煮物"];
+// @edit lines 汁物
 const SOUPS = ["わかめと豆腐の味噌汁", "大根と油揚げの味噌汁", "玉ねぎのコンソメスープ", "豚汁", "けんちん汁", "卵スープ", "あさりの味噌汁", "野菜たっぷりミネストローネ", "もずくスープ", "なめこの味噌汁"];
 function mulberry32(a) {
   return function () {
@@ -3525,21 +3599,22 @@ Script.setWidget(widget);
         "🧹 今日の掃除スポット" to """
 // プリセット: 今日の掃除スポット（ネット不要）
 // 1日1か所だけ。全部やらない、今日の分だけ
+// @edit lines 掃除する場所 | 1行に1か所ずつ。「：」のあとは、ひとことになります。
 const SPOTS = [
-  { name: "玄関", tip: "靴を全部出して、たたきを拭く" },
-  { name: "キッチンのシンク", tip: "スポンジで磨いて水気を拭き取る" },
-  { name: "洗面台", tip: "鏡と蛇口を拭くだけで印象が変わる" },
-  { name: "トイレ", tip: "便座の裏と床をさっと拭く" },
-  { name: "お風呂の排水口", tip: "髪を取り、ぬめりを落とす" },
-  { name: "冷蔵庫の野菜室", tip: "古いものを出して拭き掃除" },
-  { name: "デスク周り", tip: "ケーブルとモニタ裏のほこり" },
-  { name: "窓ガラス1枚", tip: "今日は1枚だけ、濡れ拭き→乾拭き" },
-  { name: "クローゼットの床", tip: "掃除機をかけて風を通す" },
-  { name: "ゴミ箱", tip: "中を洗って日光に当てる" },
-  { name: "エアコンのフィルター", tip: "外して水洗い（よく乾かす）" },
-  { name: "靴箱", tip: "履かない靴を1足手放す" },
-  { name: "ベランダ", tip: "排水口の落ち葉を取る" },
-  { name: "カーテン", tip: "洗濯機で洗う（ネット使用）" },
+  "玄関：靴を全部出して、たたきを拭く",
+  "キッチンのシンク：スポンジで磨いて水気を拭き取る",
+  "洗面台：鏡と蛇口を拭くだけで印象が変わる",
+  "トイレ：便座の裏と床をさっと拭く",
+  "お風呂の排水口：髪を取り、ぬめりを落とす",
+  "冷蔵庫の野菜室：古いものを出して拭き掃除",
+  "デスク周り：ケーブルとモニタ裏のほこり",
+  "窓ガラス1枚：今日は1枚だけ、濡れ拭き→乾拭き",
+  "クローゼットの床：掃除機をかけて風を通す",
+  "ゴミ箱：中を洗って日光に当てる",
+  "エアコンのフィルター：外して水洗い（よく乾かす）",
+  "靴箱：履かない靴を1足手放す",
+  "ベランダ：排水口の落ち葉を取る",
+  "カーテン：洗濯機で洗う（ネット使用）"
 ];
 function mulberry32(a) {
   return function () {
@@ -3551,7 +3626,7 @@ function mulberry32(a) {
 }
 const now = new Date();
 const seedNum = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
-const item = SPOTS[Math.floor(mulberry32(seedNum * 5)() * SPOTS.length)];
+const item = SPOTS[Math.floor(mulberry32(seedNum * 5)() * SPOTS.length)].split("：");
 const widget = new ListWidget();
 widget.backgroundColor = new Color("#0f2027");
 widget.setPadding(14, 14, 14, 14);
@@ -3559,11 +3634,11 @@ const title = widget.addText("🧹 今日の掃除スポット");
 title.font = Font.boldSystemFont(14);
 title.textColor = new Color("#7dd3fc");
 widget.addSpacer(8);
-const big = widget.addText(item.name);
+const big = widget.addText(item[0]);
 big.font = Font.boldSystemFont(22);
 big.textColor = new Color("#ffffff");
 widget.addSpacer(4);
-const tip = widget.addText(item.tip);
+const tip = widget.addText(item.slice(1).join("："));
 tip.font = Font.systemFont(13);
 tip.textColor = new Color("#c3dbe8");
 widget.addSpacer(4);
@@ -3642,7 +3717,8 @@ Script.setWidget(widget);
 """.trimIndent(),
         "🎯 当番ルーレット" to """
 // プリセット: 当番ルーレット（ネット不要）
-// ↓ 名前リストを書き換えて。今日の当番は日替わりで決まります
+// 今日の当番は日替わりで決まります
+// @edit lines 名前 | 1行に1人ずつ書きます。
 const NAMES = ["Aさん", "Bさん", "Cさん", "Dさん"];
 function mulberry32(a) {
   return function () {
@@ -3668,10 +3744,6 @@ NAMES.forEach(function (n, i) {
   t.font = i === idx ? Font.boldSystemFont(19) : Font.systemFont(14);
   t.textColor = new Color(i === idx ? "#ffffff" : "#8f7ba3");
 });
-widget.addSpacer(4);
-const foot = widget.addText("リストはスクリプトを書き換えて変更できます");
-foot.font = Font.systemFont(11);
-foot.textColor = new Color("#8f7ba3");
 Script.setWidget(widget);
 """.trimIndent(),
         "💬 今日の迷言" to """
@@ -3719,7 +3791,7 @@ Script.setWidget(widget);
 """.trimIndent(),
         "🪐 惑星年齢" to """
 // プリセット: 惑星年齢（ネット不要）
-// ↓ 誕生日を書き換えて。惑星ごとに「何歳か」が変わる
+// @edit date 生まれた日
 const BIRTH = "1990-04-01";
 const parts = BIRTH.split("-");
 const birth = new Date(+parts[0], +parts[1] - 1, +parts[2]);
@@ -3992,30 +4064,32 @@ const s=widget.addText("タイルの並びは日替わり。");s.font=Font.syste
 Script.setWidget(widget);
 """.trimIndent(),
         "🪴 水やりリズム" to """
-// 🪴 水やりリズム（水をあげた日は LAST に "2026-01-01" の形で。空なら初回実行日）
-const LAST="";            // 最後に水をあげた日
-const EVERY=4;           // 何日おきか
+// 🪴 水やりリズム（LAST が空なら、最初に表示した日から数えます）
+// @edit date 最後に水をあげた日 | 選ばなければ、今日から数えます。
+const LAST="";
+// @edit count 何日おき
+const EVERY=4;
 const now=new Date();
 const todayText=now.getFullYear()+"-"+("0"+(now.getMonth()+1)).slice(-2)+"-"+("0"+now.getDate()).slice(-2);
 let since=LAST||Storage.get("plant_last");
 if(!since){since=todayText;Storage.set("plant_last",since);}
 const last=new Date(since+"T00:00:00");
-const days=Math.floor((now-last)/86400000);
+const days=Math.max(0,Math.floor((now-last)/86400000));
 const rest=EVERY-(days%EVERY);
 const widget=new ListWidget();widget.setPadding(12,14,12,14);
 const t=widget.addText("🪴 水やりリズム");t.font=Font.boldSystemFont(14);t.textColor=new Color("#2e7d32");
 const b=widget.addText(days>0&&days%EVERY===0?"今日が水やりの日！":("つぎの水やりまで "+rest+" 日"));b.font=Font.boldSystemFont(19);
 widget.addProgress(Math.min(1,(days%EVERY)/EVERY),"#43aa8b","#00000018");
-const s=widget.addText("前回から "+days+" 日。水をあげたら LAST を今日に書き換えてね");s.font=Font.systemFont(10);s.textColor=new Color("#888888");
+const s=widget.addText("前回から "+days+" 日 ・ "+EVERY+"日おき");s.font=Font.systemFont(10);s.textColor=new Color("#888888");
 Script.setWidget(widget);
 """.trimIndent(),
         "🧊 冷蔵庫メモ" to """
-// 🧊 冷蔵庫メモ（中身は ITEMS を書き換え）
+// 🧊 冷蔵庫メモ
+// @edit lines 中身 | 1行に1つずつ書きます。
 const ITEMS=["たまご 6個","牛乳 1本","豆腐 1丁","納豆 2パック","ヨーグルト"];
 const widget=new ListWidget();widget.setPadding(12,14,12,14);
 const t=widget.addText("🧊 冷蔵庫メモ（"+ITEMS.length+"品）");t.font=Font.boldSystemFont(14);t.textColor=new Color("#0277bd");
 for(const it of ITEMS){const r=widget.addText("・"+it);r.font=Font.systemFont(14);}
-const s=widget.addText("中身はスクリプト内の ITEMS で書き換えられます");s.font=Font.systemFont(10);s.textColor=new Color("#888888");
 Script.setWidget(widget);
 """.trimIndent(),
         "🥠 フォーチュンクッキー" to """
@@ -4043,14 +4117,16 @@ Script.setWidget(widget);
 """.trimIndent(),
         "🥚 モンスターの卵" to """
 // 🥚 モンスターの卵（孵化まであと少し）
-const START="";           // 卵を置いた日（"2026-01-01" の形。空なら初回実行日）
-const HATCH=14;           // 孵化までの日数
+// @edit date 卵を置いた日 | 選ばなければ、今日から数えます。
+const START="";
+// @edit count かえるまでの日数
+const HATCH=14;
 const now=new Date();
 const todayText=now.getFullYear()+"-"+("0"+(now.getMonth()+1)).slice(-2)+"-"+("0"+now.getDate()).slice(-2);
 let since=START||Storage.get("egg_start");
 if(!since){since=todayText;Storage.set("egg_start",since);}
 const start=new Date(since+"T00:00:00");
-const days=Math.floor((now-start)/86400000);
+const days=Math.max(0,Math.floor((now-start)/86400000));
 const left=Math.max(0,HATCH-days);
 const widget=new ListWidget();widget.setPadding(12,14,12,14);
 const t=widget.addText("🥚 モンスターの卵");t.font=Font.boldSystemFont(14);t.textColor=new Color("#6a1b9a");
@@ -4094,8 +4170,8 @@ try{
   }
   const b=widget.addText(count+" 回");b.font=Font.boldSystemFont(30);
   const s=widget.addText(count>0?("最大震度 "+scaleName(maxS)+"／直近 "+(latest||"震源調査中")):"今日はまだ観測がありません");s.font=Font.systemFont(11);s.textColor=new Color("#888888");
-}catch(e){
-  const b=widget.addText("取得できませんでした");b.font=Font.systemFont(14);
+} catch (e) {
+  throw new Error("地震の情報を取得できませんでした。通信を確認してください。");
 }
 Script.setWidget(widget);
 """.trimIndent(),
@@ -4172,12 +4248,12 @@ const s=widget.addText(d[1]);s.font=Font.systemFont(11);s.textColor=new Color("#
 Script.setWidget(widget);
 """.trimIndent(),
         "☕ 豆メモ" to """
-// ☕ 豆メモ（豆と挽き方は BEANS を書き換え）
-const BEANS=[["エチオピア","中煎り・浅め","柑橘の香り"],["ブラジル","中深煎り","ナッツとチョコ"],["コロンビア","中煎り","まろやか"]];
+// ☕ 豆メモ
+// @edit lines 豆 | 1行に1つずつ書きます。
+const BEANS=["エチオピア 中煎り・柑橘の香り","ブラジル 中深煎り・ナッツとチョコ","コロンビア 中煎り・まろやか"];
 const widget=new ListWidget();widget.setPadding(12,14,12,14);
 const t=widget.addText("☕ 豆メモ");t.font=Font.boldSystemFont(14);t.textColor=new Color("#6d4c41");
-for(const bn of BEANS){const r=widget.addText("・"+bn[0]+"（"+bn[1]+"）");r.font=Font.systemFont(13);const s2=widget.addText("　"+bn[2]);s2.font=Font.systemFont(10);s2.textColor=new Color("#888888");}
-const s=widget.addText("豆の情報はスクリプト内の BEANS で書き換えられます");s.font=Font.systemFont(10);s.textColor=new Color("#888888");
+for(const bn of BEANS){const r=widget.addText("・"+bn);r.font=Font.systemFont(13);}
 Script.setWidget(widget);
 """.trimIndent(),
         "🌙 夢メモ" to """
@@ -4214,7 +4290,8 @@ const s=widget.addText("キー "+KEYS[idx%KEYS.length]+" ／ "+PROGS[idx%PROGS.l
 Script.setWidget(widget);
 """.trimIndent(),
         "📅 期限レーダー" to """
-// 📅 期限レーダー（下の ITEMS を書き換えて使う）
+// 📅 期限レーダー
+// @edit deadlines 期限
 const ITEMS=[
  {title:"ポイント失効", date:"2026-12-05", kind:"ポイント", repeat:"yearly"},
  {title:"サブスク更新", date:"2026-12-25", kind:"サブスク", repeat:"monthly", amount:1743},
@@ -4265,12 +4342,12 @@ for(const it of ups.slice(0,3)){
  const days=(it.next-today)/DAY;
  const label=days===0?"今日":("あと "+days+" 日");
  const t=widget.addText(label+" ・ "+it.title);t.font=Font.boldSystemFont(16);t.textColor=new Color(colorFor(days));
- let sub=it.kind+" ・ "+md(it.next);
+ let sub=(it.kind?it.kind+" ・ ":"")+md(it.next);
  if(it.amount)sub+=" ・ ¥"+fmt(it.amount);
  const s=widget.addText(sub);s.font=Font.systemFont(10);s.textColor=new Color("#888888");
 }
 if(past.length>0){ const p0=past[0]; const pt=widget.addText("過ぎたもの："+p0.title+"（"+md(p0.next)+"）");pt.font=Font.systemFont(10);pt.textColor=new Color("#aaaaaa"); }
-const f=widget.addText(invalid>0 ? "ITEMS の日付を確認してください（YYYY-MM-DD）" : "期限はスクリプト内の ITEMS で変更できます");f.font=Font.systemFont(10);f.textColor=new Color("#888888");
+if(invalid>0){ const f=widget.addText("日付が正しくない期限が "+invalid+" 件あります");f.font=Font.systemFont(10);f.textColor=new Color("#888888"); }
 Script.setWidget(widget);
 """.trimIndent(),
         "🏛 制度の期限" to """

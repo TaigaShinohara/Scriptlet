@@ -99,7 +99,7 @@ class ScriptStore internal constructor(context: Context, private val newId: () -
         reload()
         var upgradedAny = false
         for (item in _scripts.value) {
-            val upgraded = app.scriptlet.engine.SampleScripts.upgradeDeadlinePreset(item.code)
+            val upgraded = app.scriptlet.engine.SampleScripts.upgradePreset(item.code)
             if (upgraded != item.code) {
                 runCatching { writeCode(item.copy(code = upgraded)) }
                     .onSuccess { upgradedAny = true }

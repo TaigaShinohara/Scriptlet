@@ -452,7 +452,7 @@ class AnimService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             nm?.createNotificationChannel(
-                NotificationChannel(channelId, "アニメーションウィジェット", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(channelId, "動くウィジェット", NotificationManager.IMPORTANCE_LOW),
             )
         }
         val stopIntent = PendingIntent.getService(
@@ -470,8 +470,8 @@ class AnimService : Service() {
         )
         val notification: Notification = Notification.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Scriptlet アニメーション")
-            .setContentText("ウィジェットをアニメーション中（画面オフで自動停止）")
+            .setContentTitle("動くウィジェットを表示中")
+            .setContentText("画面を消すと止まります")
             .setContentIntent(openIntent)
             .addAction(Notification.Action.Builder(null, "止める", stopIntent).build())
             .setOngoing(true)
