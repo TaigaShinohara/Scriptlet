@@ -2,7 +2,6 @@ package app.scriptlet
 
 import android.Manifest
 import android.appwidget.AppWidgetManager
-import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.provider.Settings
@@ -19,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,8 +30,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -51,6 +53,8 @@ import app.scriptlet.ui.ToolbarAction
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -82,10 +86,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -99,9 +101,22 @@ import app.scriptlet.engine.AiStatus
 import app.scriptlet.engine.OnDeviceAi
 import app.scriptlet.ui.AiReport
 import app.scriptlet.ui.AiReportDialog
+import app.scriptlet.ui.AiMakerScreen
+import app.scriptlet.ui.MyPlace
+import app.scriptlet.ui.PersonalFields
+import app.scriptlet.ui.codeFromReply
+import app.scriptlet.ui.fixRequest
+import app.scriptlet.ui.readClipboard
+import app.scriptlet.ui.sendToAi
 import app.scriptlet.ui.PublicLinks
 import app.scriptlet.ui.bundledDataSources
 import app.scriptlet.engine.RunResult
+import app.scriptlet.engine.fieldSummary
+import app.scriptlet.engine.isConnectionTrouble
+import app.scriptlet.engine.plainError
+import app.scriptlet.engine.scriptFields
+import app.scriptlet.engine.withField
+import app.scriptlet.engine.withPlace
 import app.scriptlet.engine.SampleScripts
 import app.scriptlet.engine.ScriptEngine
 import app.scriptlet.engine.scriptWantsAnimation
@@ -206,14 +221,9 @@ fun EmojiTile(name: String, seed: String, size: Dp = 48.dp, emojiSize: Int = 24)
     }
 }
 
+/** One line under the name: the person's own values first, otherwise what it does. */
 fun scriptSummary(item: ScriptItem): String =
-    item.desc.ifBlank {
-        SampleScripts.descForName(item.name) ?: item.code.lineSequence()
-            .map { it.trim() }
-            .firstOrNull { it.isNotEmpty() && !it.startsWith("//") }
-            ?.take(42)
-            ?: ""
-    }
+    fieldSummary(item.code) ?: item.desc.ifBlank { SampleScripts.descForName(item.name).orEmpty() }
 
 /** What the placed-widget list says for one home-screen widget. */
 internal fun placedWidgetCaption(mappedId: String?, scriptName: String?): String = when {
@@ -224,7 +234,7 @@ internal fun placedWidgetCaption(mappedId: String?, scriptName: String?): String
 
 /** What the snackbar says after asking the home screen to place a widget. */
 internal fun pinResultMessage(accepted: Boolean): String = if (accepted) {
-    "ホーム画面の確認を押すと、置けます"
+    "出てきた確認で「追加」を押すと、ホーム画面に置けます"
 } else {
     "このホーム画面は、アプリから直接置けません。ホーム画面を長押しして、「ウィジェット」から Scriptlet を選んでください。"
 }
@@ -246,7 +256,15 @@ internal fun requestPinWidget(context: Context, scriptId: String, kind: HomeWidg
     val manager = AppWidgetManager.getInstance(context)
     if (!manager.isRequestPinAppWidgetSupported) return false
     val provider = ComponentName(context, kind.receiver)
-    val extras = Bundle().apply { putString(WidgetConfigActivity.EXTRA_SCRIPT_ID, scriptId) }
+    val extras = Bundle().apply {
+        putString(WidgetConfigActivity.EXTRA_SCRIPT_ID, scriptId)
+        app.scriptlet.data.StoreProvider.get(context).scripts.value.firstOrNull { it.id == scriptId }?.let { item ->
+            val face = android.widget.RemoteViews(context.packageName, R.layout.widget_pin_preview)
+            face.setTextViewText(R.id.pin_preview_name, item.name)
+            face.setTextViewText(R.id.pin_preview_summary, scriptSummary(item))
+            putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, face)
+        }
+    }
     val callbackIntent = Intent(context, app.scriptlet.widget.PinWidgetReceiver::class.java).apply {
         putExtra(WidgetConfigActivity.EXTRA_SCRIPT_ID, scriptId)
     }
@@ -374,6 +392,7 @@ internal class ScriptletSession : ViewModel() {
     var editor by mutableStateOf<EditorDraft?>(null)
     var showMySet by mutableStateOf(false)
     var showHelp by mutableStateOf(false)
+    var showAiMaker by mutableStateOf(false)
     var replayOnboarding by mutableStateOf(false)
     var pendingPlace by mutableStateOf<PlaceRequest?>(null)
     var undoDelete by mutableStateOf<app.scriptlet.data.DeletedScript?>(null)
@@ -382,11 +401,18 @@ internal class ScriptletSession : ViewModel() {
 // Keep the draft in the screen value, so the outgoing animation can finish
 // after the active draft is cleared. The ViewModel keeps large scripts out of Bundles.
 private sealed interface AppScreen {
-    enum class Page : AppScreen { Onboarding, Help, MySet, Feed }
+    enum class Page : AppScreen { Onboarding, Help, AiMaker, MySet, Feed }
     data class Edit(val draft: EditorDraft) : AppScreen
 }
 
-internal class EditorDraft(id: String?, name: String, code: String, val desc: String) {
+/** [runNow] shows the real result as soon as the editor opens. */
+internal class EditorDraft(
+    id: String?,
+    name: String,
+    code: String,
+    val desc: String,
+    val runNow: Boolean = scriptFields(code).isNotEmpty(),
+) {
     constructor(item: ScriptItem) : this(item.id, item.name, item.code, item.desc)
 
     var currentId by mutableStateOf(id)
@@ -412,6 +438,13 @@ private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine, session: Scri
         session.editor = store.scripts.value.firstOrNull { it.id == id }?.let(::EditorDraft)
     }
 
+    /** Opens a sample without saving it: looking around must not fill 「わたしの」. */
+    fun openSample(name: String, sampleCode: String, desc: String) {
+        val code = MyPlace.load(appContext)?.let { withPlace(sampleCode, it) } ?: sampleCode
+        session.editor = store.scripts.value.firstOrNull { it.code == code }?.let(::EditorDraft)
+            ?: EditorDraft(null, name, code, desc)
+    }
+
     // Screen transitions (v0.28.0): the M3 fade-through pattern — the
     // outgoing screen fades out, the incoming one fades in while scaling
     // from 92%, because the top-level screens have no spatial parent /
@@ -432,11 +465,13 @@ private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine, session: Scri
         !onboardingDone || session.replayOnboarding -> AppScreen.Page.Onboarding
         session.showHelp -> AppScreen.Page.Help
         draft != null -> AppScreen.Edit(draft)
+        session.showAiMaker -> AppScreen.Page.AiMaker
         session.showMySet -> AppScreen.Page.MySet
         else -> AppScreen.Page.Feed
     }
     // Without these the system back leaves the app from Help and My set.
     BackHandler(enabled = screen == AppScreen.Page.Help) { session.showHelp = false }
+    BackHandler(enabled = screen == AppScreen.Page.AiMaker) { session.showAiMaker = false }
     BackHandler(enabled = screen == AppScreen.Page.MySet) { session.showMySet = false }
     // A replay started from Help closes on back. The onboarding's own handler
     // is registered later, so it takes the earlier pages first.
@@ -463,7 +498,12 @@ private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine, session: Scri
                     prefs.edit().putInt("onboarding_version", 3).apply()
                     onboardingDone = true
                     session.replayOnboarding = false
-                    session.pendingPlace = PlaceRequest(name, code, desc)
+                    // Something to fill in comes before the home screen.
+                    if (scriptFields(code).isNotEmpty()) {
+                        openSample(name, code, desc)
+                    } else {
+                        session.pendingPlace = PlaceRequest(name, code, desc)
+                    }
                 },
                 onSkip = {
                     prefs.edit().putInt("onboarding_version", 3).apply()
@@ -477,11 +517,26 @@ private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine, session: Scri
                     session.showHelp = false
                     session.replayOnboarding = true
                 },
+                onAiMaker = {
+                    session.showHelp = false
+                    session.showAiMaker = true
+                },
+            )
+            AppScreen.Page.AiMaker -> AiMakerScreen(
+                onBack = { session.showAiMaker = false },
+                onMade = { name, code ->
+                    session.showAiMaker = false
+                    session.editor = EditorDraft(null, name, code, "", runNow = true).also {
+                        // Not saved yet, so leaving the editor must keep it.
+                        it.savedCode = ""
+                    }
+                },
             )
             AppScreen.Page.MySet -> ListScreen(
                 store = store,
                 onOpen = ::openScript,
-                onNew = { name, code, desc -> session.editor = EditorDraft(null, name, code, desc) },
+                onNew = ::openSample,
+                onAiMaker = { session.showAiMaker = true },
                 onHelp = { session.showHelp = true },
                 onBack = { session.showMySet = false },
                 undoDelete = session.undoDelete,
@@ -490,7 +545,8 @@ private fun ScriptletApp(store: ScriptStore, engine: ScriptEngine, session: Scri
             AppScreen.Page.Feed -> app.scriptlet.ui.FeedScreen(
                 store = store,
                 listState = feedListState,
-                onOpenScript = ::openScript,
+                onOpenSample = ::openSample,
+                onAiMaker = { session.showAiMaker = true },
                 onOpenMySet = { session.showMySet = true },
                 onHelp = { session.showHelp = true },
                 pendingPlace = session.pendingPlace,
@@ -535,6 +591,7 @@ internal fun ListScreen(
     onOpen: (String) -> Unit,
     onNew: (String, String, String) -> Unit,
     onHelp: () -> Unit,
+    onAiMaker: () -> Unit = {},
     onBack: () -> Unit = {},
     undoDelete: app.scriptlet.data.DeletedScript? = null,
     onUndoHandled: () -> Unit = {},
@@ -646,7 +703,14 @@ internal fun ListScreen(
         floatingActionButton = {
             androidx.compose.material3.ExtendedFloatingActionButton(
                 onClick = { showChooser = true },
-                icon = { Text("＋", style = MaterialTheme.typography.titleLarge) },
+                // Screen readers get only the icon's words here.
+                icon = {
+                    Text(
+                        "＋",
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.clearAndSetSemantics { contentDescription = "新規" },
+                    )
+                },
                 text = { Text("新規") },
             )
         },
@@ -679,7 +743,7 @@ internal fun ListScreen(
                     ) {
                         Column(modifier = Modifier.padding(Tokens.CardPadding)) {
                             Text(
-                                "ホーム画面のウィジェット",
+                                "ホーム画面に置いたもの",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -692,12 +756,12 @@ internal fun ListScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            "ウィジェット（$kindLabel）",
+                                            caption,
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Bold,
                                         )
                                         Text(
-                                            caption,
+                                            kindLabel,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = if (scriptName != null) {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -711,13 +775,18 @@ internal fun ListScreen(
                                             },
                                         )
                                     }
+                                    if (scriptName != null && mappedId != null) {
+                                        TextButton(onClick = { onOpen(mappedId) }) {
+                                            Text("内容", fontWeight = FontWeight.Bold)
+                                        }
+                                    }
                                     TextButton(onClick = {
                                         context.startActivity(
                                             Intent(context, WidgetConfigActivity::class.java)
                                                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, wid),
                                         )
                                     }) {
-                                        Text("設定する", fontWeight = FontWeight.Bold)
+                                        Text(if (scriptName != null) "見た目" else "選ぶ", fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -837,8 +906,35 @@ internal fun ListScreen(
                                 }
                             }
                         }
+                        Card(
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                showChooser = false
+                                onAiMaker()
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            ),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                EmojiTile(name = "🪄 AI", seed = "ai", size = 40.dp, emojiSize = 20)
+                                Spacer(Modifier.size(Tokens.ItemSpacing))
+                                Column {
+                                    Text("AIに作ってもらう", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "ほしいものを言葉で書くだけ",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(Tokens.SmallSpacing))
                         Text(
-                            "おすすめ",
+                            "おすすめの見本",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
@@ -877,7 +973,7 @@ internal fun ListScreen(
                         Card(
                             modifier = Modifier.fillMaxWidth().clickable {
                                 showChooser = false
-                                onNew("新しいスクリプト", "// ここにスクリプトを書く\nconst widget = new ListWidget();\n", "")
+                                onNew("新しいウィジェット", "// ここにスクリプトを書く\nconst widget = new ListWidget();\n", "")
                             },
                             shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(
@@ -890,7 +986,7 @@ internal fun ListScreen(
                             ) {
                                 EmojiTile(name = "✍️ まっさら", seed = "blank", size = 40.dp, emojiSize = 20)
                                 Spacer(Modifier.size(Tokens.ItemSpacing))
-                                Text("まっさらから書く", style = MaterialTheme.typography.titleMedium)
+                                Text("自分でコードを書く", style = MaterialTheme.typography.titleMedium)
                             }
                         }
                     }
@@ -911,41 +1007,11 @@ internal fun ListScreen(
  * door back into the onboarding. Static content only — nothing here runs
  * or saves anything; the one filled button is the onboarding replay.
  */
-/** Ready-made prompt for asking an external AI to write a Scriptlet
- *  script (user direction, 2026-11-15: keep it in Help, one tap to copy).
- *  The API summary must stay in step with Prelude.kt. */
-private const val AI_PROMPT = """あなたは「Scriptlet」というAndroidアプリ用のJavaScriptを書くアシスタントです。Scriptletは、JavaScriptを書くとホーム画面ウィジェットになるアプリです。以下のルールとAPIだけを使って、動くコードを1つだけ、コードブロックで出力してください。
-
-【ルール】
-- 最初に const widget = new ListWidget(); と書き、最後に Script.setWidget(widget); で終わる
-- fetch を使うときは await fetch(...) と書く（トップレベルで await が使えます）
-- 使えるのは下記のAPIだけ。それ以外の関数やライブラリは使わない
-- 通信は try/catch で囲み、失敗したときは代わりの文字を表示する
-
-【API】
-- widget.addText("文字") → Text。設定: font = Font.systemFont(14) / Font.boldSystemFont(14)、textColor = new Color("#333333")、align = "left" / "center" / "right"
-- widget.addStack() → Stack。stack.layoutHorizontally() / stack.layoutVertically() で並び方、stack.spacing = 8 で間隔。中にも addText など同じ部品が入れられる
-- widget.addSpacer(12) 余白 / widget.addDivider() 区切り線
-- widget.addProgress(0.6) 進み具合バー（0〜1）
-- widget.addImage("https://…") 画像
-- widget.addCanvas(幅, 高さ) → Canvas。c.background("#色")、c.rect(x, y, w, h, "#色")、c.circle(x, y, r, "#色")、c.line(x1, y1, x2, y2, "#色", 太さ)、c.text(x, y, "文字", サイズ, "#色")、c.ring(x, y, r, 太さ, 開始角, 描く角度, "#色")（角度は度数）
-- ヘルパー: PieChart(canvas, x, y, r, [[値, "#色"], ...])（値と色のペアの配列） / BarChart(canvas, x, y, w, h, [値...], 最大値, "#色")
-- widget.backgroundColor = new Color("#ffffff") / widget.setPadding(12, 12, 12, 12)
-- const res = await fetch("https://…"); const json = await res.json(); const text = await res.text(); 失敗は例外です。成功したときの status はサーバの番号です
-- Storage.get("キー") / Storage.set("キー", "値") でスクリプトごとに保存できる（文字列のみ）
-- const text = await AI.generate("プロンプト"); で端末AI（Gemini Nano）が文章を生成する。使えない端末では例外になるので、必ず try/catch で囲み、失敗したときは代わりの表示を出すこと
-- Date、Math、JSON など通常の JavaScript が使える
-
-【作りたいもの】
-（ここに作りたいウィジェットを書いてください。例: 大阪の天気を大きく表示したい）"""
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 // internal for the JVM screenshot tests, same as ListScreen.
-internal fun HelpScreen(onBack: () -> Unit, onReplayOnboarding: () -> Unit) {
+internal fun HelpScreen(onBack: () -> Unit, onReplayOnboarding: () -> Unit, onAiMaker: () -> Unit = {}) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
-    var promptCopied by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val versionName = remember {
@@ -1054,18 +1120,57 @@ internal fun HelpScreen(onBack: () -> Unit, onReplayOnboarding: () -> Unit) {
             }
 
             sectionHead("🧭", "ホーム画面に置く手順", Tokens.Pink)
-            stepRow(1, "見本を選ぶ", "「ホーム画面に置く」を押します。")
+            stepRow(1, "見本を選ぶ", "地域や日付があるものは、自分用に変えられます。")
             stepRow(2, "種類を選ぶ", "大きさや動きを選び、「置く」を押します。")
-            stepRow(3, "ホーム画面で確認する", "確認を押すと置けます。中身は「中身を見る」、見た目は「設定する」から変えられます。")
+            stepRow(3, "ホーム画面で確認する", "確認を押すと置けます。あとから「わたしの」で変えられます。")
 
             sectionHead("🔄", "更新のタイミング", Tokens.Sky)
             Row(horizontalArrangement = Arrangement.spacedBy(Tokens.ItemSpacing)) {
-                partCard("🕐", "自動更新", "最短で30分ごと", Tokens.Sky, Modifier.weight(1f))
+                partCard("🕐", "自動更新", "最短で30分ごと。日付が変わったあとも", Tokens.Sky, Modifier.weight(1f))
                 partCard("👆", "タップ更新", "ウィジェットを押すと、その場で更新", Tokens.Pink, Modifier.weight(1f))
             }
             troubleRow("💡", Tokens.Sky, "時計は最後に更新した時刻を示します。")
 
-            sectionHead("✏️", "中身の書き方", Tokens.Purple)
+            sectionHead("🪄", "ほしい見本がないとき", Tokens.Orange)
+            body("ほしいものを言葉で書くと、AIアプリに頼めます。")
+            OutlinedButton(onClick = onAiMaker, modifier = Modifier.fillMaxWidth()) { Text("AIに作ってもらう") }
+
+            sectionHead("🛠", "うまくいかないとき", Tokens.Orange)
+            troubleRow("📶", Tokens.Sky, "通信できないときは、前に出ていた内容が残ります。ウィジェットを押すと、もう一度試します。")
+            troubleRow("🧩", Tokens.Orange, "何も出ないウィジェットは、押すと内容を選べます。置き直さなくて大丈夫です。")
+
+            sectionHead("🔒", "プライバシーとデータの提供元", Tokens.Sky)
+            body("ウィジェットは、中に書かれた接続先と通信します。用意した見本は、次のサービスの公開データを使っています。")
+            val uriHandler = LocalUriHandler.current
+            for (source in bundledDataSources) {
+                TextButton(
+                    onClick = { runCatching { uriHandler.openUri(source.url) } },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(source.name, fontWeight = FontWeight.Bold)
+                        Text(
+                            source.usedFor,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            OutlinedButton(
+                onClick = { runCatching { uriHandler.openUri(PublicLinks.PRIVACY_POLICY) } },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("プライバシーポリシー") }
+            OutlinedButton(
+                onClick = { runCatching { uriHandler.openUri(PublicLinks.SUPPORT) } },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("サポート・お問い合わせ") }
+
+            var showWriting by rememberSaveable { mutableStateOf(false) }
+            OutlinedButton(onClick = { showWriting = !showWriting }, modifier = Modifier.fillMaxWidth()) {
+                Text((if (showWriting) "▲ " else "▼ ") + "自分でコードを書く人へ")
+            }
+            if (showWriting) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(Tokens.CardRadius),
@@ -1112,58 +1217,23 @@ internal fun HelpScreen(onBack: () -> Unit, onReplayOnboarding: () -> Unit) {
                     Text("💡", fontSize = 18.sp)
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "サンプルのコードを読むのが一番の近道です。気になるサンプルを開いて、数字や文字を1つ変えて実行してみてください。",
+                        "見本のコードを読むのが一番の近道です。数字や文字を1つ変えて、「見てみる」を押してください。",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
-
-            sectionHead("🤖", "AIに書いてもらう", Tokens.Orange)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                listOf("① コピーする", "② AIに貼る", "③ コードを貼り戻す").forEachIndexed { i, label ->
-                    if (i > 0) {
-                        Text("→", color = Tokens.Orange, fontWeight = FontWeight.Bold)
-                    }
-                    Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                }
-            }
-            body("下のプロンプトに、作りたいものを書き足してAIに貼るだけです。")
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(Tokens.CardRadius),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                ),
-            ) {
-                Text(
-                    AI_PROMPT,
-                    modifier = Modifier.padding(Tokens.CardPadding),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                )
-            }
-            OutlinedButton(
-                onClick = {
-                    clipboard.setText(AnnotatedString(AI_PROMPT))
-                    promptCopied = true
-                    scope.launch {
-                        snackbarHostState.showSnackbar("プロンプトをコピーしました")
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (promptCopied) "✓ コピーしました" else "📋 プロンプトをコピー") }
-
-            sectionHead("🛠", "うまくいかないとき", Tokens.Orange)
-            troubleRow("🧭", Tokens.Pink, "うまく出せないときは、行の番号が出ます。その近くを見てください。")
-            troubleRow("🔒", Tokens.Sky, "fetch は https の公開アドレスだけ使えます。自宅の機器や端末の中のアドレスにはつながりません。失敗は例外になり、成功したときの status はサーバの番号です。通信が不安定なときは、もう一度実行すると通ることがあります。")
+            troubleRow("🔎", Tokens.Pink, "表示できないときは、行の番号が出ます。その近くを見てください。")
+            troubleRow("🔒", Tokens.Sky, "fetch は https の公開アドレスだけ使えます。自宅の機器や端末の中のアドレスにはつながりません。失敗は例外になり、成功したときの status はサーバの番号です。")
             troubleRow("⏱", Tokens.Purple, "40秒で止まったら、少し待ってから「見てみる」を押してください。")
-            troubleRow("🧩", Tokens.Orange, "ウィジェットが「未設定」と出るときは、そのウィジェットをタップすると設定画面が開きます。削除して追加し直す必要はありません。一覧の上の「ホーム画面のウィジェット」からも設定できます。")
+            body("定数の上に // @edit place 地域 のように書くと、入力欄になります。書き方は見本のコードにあります。")
+            }
 
-            sectionHead("🤖", "端末AIの診断", Tokens.Purple)
+            var showDeviceAi by rememberSaveable { mutableStateOf(false) }
+            OutlinedButton(onClick = { showDeviceAi = !showDeviceAi }, modifier = Modifier.fillMaxWidth()) {
+                Text((if (showDeviceAi) "▲ " else "▼ ") + "端末の中のAI（対応機種だけ）")
+            }
+            if (showDeviceAi) {
             body("スクリプトから AI.generate(...) で使える端末AI（Gemini Nano）の状態を確認できます。モデルの準備はここからだけ行います。スクリプトの実行中に勝手にダウンロードはしません。")
             var aiStatusText by remember { mutableStateOf<String?>(null) }
             var aiBusy by remember { mutableStateOf(false) }
@@ -1253,33 +1323,7 @@ internal fun HelpScreen(onBack: () -> Unit, onReplayOnboarding: () -> Unit) {
             if (reportOpen) {
                 AiReportDialog(generated = OnDeviceAi.lastOutput, onDismiss = { reportOpen = false })
             }
-
-            sectionHead("🔒", "プライバシーとデータの提供元", Tokens.Sky)
-            body("スクリプトは、書かれている接続先と通信します。同梱のサンプルは、次のサービスの公開データを使っています。")
-            val uriHandler = LocalUriHandler.current
-            for (source in bundledDataSources) {
-                TextButton(
-                    onClick = { runCatching { uriHandler.openUri(source.url) } },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text(source.name, fontWeight = FontWeight.Bold)
-                        Text(
-                            source.usedFor,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
             }
-            OutlinedButton(
-                onClick = { runCatching { uriHandler.openUri(PublicLinks.PRIVACY_POLICY) } },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("プライバシーポリシー") }
-            OutlinedButton(
-                onClick = { runCatching { uriHandler.openUri(PublicLinks.SUPPORT) } },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("サポート・お問い合わせ") }
 
             sectionHead("🔁", "最初から体験し直す", Tokens.Pink)
             Button(
@@ -1325,7 +1369,7 @@ private fun ScriptCard(
             Spacer(Modifier.size(Tokens.ItemSpacing))
             Column(modifier = Modifier.weight(1f)) {
                 Text(restName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                val summary = scriptSummary(item)
+                val summary = remember(item) { scriptSummary(item) }
                 if (summary.isNotEmpty()) {
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -1396,6 +1440,8 @@ internal fun EditorScreen(
     onBack: () -> Unit,
     onDeleted: (app.scriptlet.data.DeletedScript) -> Unit = {},
     initialResult: RunResult? = null,
+    /** False in screenshot tests, where the script engine cannot load. */
+    livePreview: Boolean = true,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1439,24 +1485,59 @@ internal fun EditorScreen(
         return savedId
     }
 
+    val fields = remember(code) { scriptFields(code) }
+    var problems by remember { mutableStateOf(emptySet<String>()) }
+
+    // The code behind the preview now on screen.
+    var ranCode by remember { mutableStateOf<String?>(null) }
+
+    suspend fun runCode() {
+        running = true
+        ranCode = code
+        try {
+            // An unsaved draft has no storage of its own, so a trial leaves nothing behind.
+            result = engine.runWithin(40_000, currentId ?: "unsaved-draft", code) ?: RunResult.Error(
+                "40秒以内に終わりませんでした。通信が混んでいるかもしれません。もう一度押してください。",
+                null, emptyList(),
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            ranCode = ""
+            throw e
+        } catch (e: Exception) {
+            result = RunResult.Error(e.message ?: "", null, emptyList())
+        } finally {
+            running = false
+        }
+    }
+
     fun doPaste() {
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val text = cm.primaryClip?.takeIf { it.itemCount > 0 }
-            ?.getItemAt(0)?.coerceToText(context)?.toString()
+        val copied = readClipboard(context)
+        // An AI's reply comes with talk around the code; plain code passes as it is.
+        val text = copied?.let { codeFromReply(it) ?: it }
         if (!text.isNullOrEmpty()) {
             if (code.trim().length > 50 && text != code) {
                 // Guard against wiping real work with a stray clipboard.
                 pendingPaste = text
             } else {
                 code = text
-                pasteNote = "貼り付けました（${text.length}文字）"
+                pasteNote = "貼り付けました"
+                scope.launch { runCode() }
             }
         } else {
-            pasteNote = "クリップボードが空です"
+            pasteNote = "コピーした内容がありません"
         }
     }
 
     fun isDirty(): Boolean = name != savedName || code != savedCode
+
+    // A value changed in the form shows up by itself. Typing in the code does
+    // not: half-written code would only flash errors.
+    LaunchedEffect(code, showCode) {
+        if (!livePreview || !active || showCode || ranCode == code) return@LaunchedEffect
+        if (ranCode == null && !draft.runNow) return@LaunchedEffect
+        if (ranCode != null) kotlinx.coroutines.delay(500)
+        runCode()
+    }
 
     LaunchedEffect(Unit) {
         bundled = app.scriptlet.ui.FeedPreviews.load(context)
@@ -1488,13 +1569,17 @@ internal fun EditorScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("ウィジェット") },
+                title = { Text(if (fields.isNotEmpty()) "自分用にする" else "ウィジェット") },
                 navigationIcon = { TextButton(onClick = { backWithSave() }) { Text("← 戻る") } },
                 actions = {
                     ToolbarAction("⋮", "その他の操作") { editorMenu = true }
                     DropdownMenu(expanded = editorMenu, onDismissRequest = { editorMenu = false }) {
                         DropdownMenuItem(
-                            text = { Text("📋 クリップボードから貼る") },
+                            text = { Text(if (showCode) "コードを閉じる" else "コードを書き換える") },
+                            onClick = { editorMenu = false; showCode = !showCode },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("コピーしたコードを貼る") },
                             onClick = { editorMenu = false; doPaste() },
                         )
                         if (currentId != null) {
@@ -1533,26 +1618,16 @@ internal fun EditorScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Button(
+                    enabled = problems.isEmpty(),
                     onClick = { askPin = true },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("ホーム画面に置く") }
-                OutlinedButton(
+                // The form refreshes the preview by itself.
+                if (fields.isEmpty() || showCode) OutlinedButton(
                     enabled = !running,
                     onClick = {
-                        val id = if (currentId == null || isDirty()) save() else currentId!!
-                        running = true
-                        scope.launch {
-                            try {
-                                result = engine.runWithin(40_000, id, code) ?: RunResult.Error(
-                                    "40秒以内に終わりませんでした。通信が混んでいるかもしれません。もう一度押してください。",
-                                    null, emptyList(),
-                                )
-                            } catch (e: Exception) {
-                                result = RunResult.Error("表示できませんでした: ${e.message}", null, emptyList())
-                            } finally {
-                                running = false
-                            }
-                        }
+                        if (currentId != null && isDirty()) save()
+                        scope.launch { runCode() }
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -1572,18 +1647,22 @@ internal fun EditorScreen(
         },
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)
-                .verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxSize().padding(padding).imePadding()
+                .verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(Tokens.ItemSpacing),
         ) {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("名前") },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            @Composable
+            fun nameField() {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(if (fields.isEmpty()) "名前" else "一覧での名前") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (fields.isEmpty()) nameField()
             val sampleKey = app.scriptlet.engine.sampleKeyForExactCode(code)
             val bundledTree = if (!isDirty() && result == null && sampleKey != null) bundled?.get(sampleKey) else null
             if (bundledTree != null) {
@@ -1592,22 +1671,32 @@ internal fun EditorScreen(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp),
                     shape = RoundedCornerShape(Tokens.CardRadius),
                 ) {
-                    WidgetPreview(previewHero(bundledTree), Modifier.fillMaxWidth().padding(8.dp))
+                    WidgetPreview(
+                        previewHero(bundledTree),
+                        Modifier.fillMaxWidth().padding(8.dp).clip(RoundedCornerShape(16.dp)),
+                    )
                 }
                 Text(
-                    "「見てみる」で最新の表示に。",
+                    if (running) "最新の表示にしています…" else "「見てみる」で最新の表示に。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            TextButton(onClick = { showCode = !showCode }) {
-                Text(if (showCode) "中身を閉じる" else "中身を書き換える")
+            } else if (result == null && fields.isNotEmpty()) {
+                // Holds the preview's place, so the form does not jump when it arrives.
+                Card(
+                    modifier = Modifier.fillMaxWidth().height(180.dp),
+                    shape = RoundedCornerShape(Tokens.CardRadius),
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("表示を用意しています…", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
             if (showCode) {
                 OutlinedTextField(
                     value = code,
                     onValueChange = { code = it },
-                    label = { Text("中身") },
+                    label = { Text("コード") },
                     modifier = Modifier.fillMaxWidth().height(280.dp),
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                     shape = RoundedCornerShape(20.dp),
@@ -1618,13 +1707,18 @@ internal fun EditorScreen(
                     ),
                 )
             }
-            if (isDirty()) {
-                Text(
-                    "まだ保存していません。戻ると保存されます",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            @Composable
+            fun unsavedNote() {
+                if (isDirty()) {
+                    Text(
+                        "まだ保存していません。戻ると保存されます",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
+            // Under the form it cannot push the field someone is typing in.
+            if (fields.isEmpty()) unsavedNote()
             pasteNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
 
             AnimatedContent(
@@ -1644,17 +1738,26 @@ internal fun EditorScreen(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("プレビュー", style = MaterialTheme.typography.titleMedium)
-                        TextButton(onClick = { bigPreview = r }) { Text("大きく見る") }
+                        Text("いまの表示", style = MaterialTheme.typography.titleMedium)
+                        if (running) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        TextButton(onClick = { bigPreview = r }) { Text("全体を見る") }
                     }
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(Tokens.CardRadius),
                     ) {
-                        WidgetPreview(r.tree, Modifier.fillMaxWidth().padding(8.dp))
+                        // With a form below, a tall widget must not push it off the screen.
+                        Box(if (fields.isEmpty()) Modifier else Modifier.heightIn(max = 220.dp).clipToBounds()) {
+                            WidgetPreview(
+                                r.tree,
+                                Modifier.wrapContentHeight(Alignment.Top, unbounded = true).fillMaxWidth().padding(8.dp)
+                                    .clip(RoundedCornerShape(16.dp)),
+                            )
+                        }
                     }
-                    Text(
+                    if (fields.isEmpty()) Text(
                         "ホーム画面では見え方が変わることがあります。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1667,12 +1770,14 @@ internal fun EditorScreen(
                         }
                     }
                     if (r.logs.isNotEmpty()) {
-                        Text("ログ", style = MaterialTheme.typography.titleSmall)
+                        Text("記録", style = MaterialTheme.typography.titleSmall)
                         Text(r.logs.joinToString("\n"), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
                     }
                 }
                 is RunResult.Error -> {
-                    val errorLineText = r.line?.let { ln -> code.lines().getOrNull(ln - 1)?.trim() }
+                    val offline = isConnectionTrouble(r.message)
+                    val line = r.line.takeIf { !offline }
+                    val errorLineText = line?.let { ln -> code.lines().getOrNull(ln - 1)?.trim() }
                     // M3 feedback pattern: an error region is errorContainer
                     // with onErrorContainer content (audit, 2026-11-19).
                     Card(
@@ -1685,10 +1790,10 @@ internal fun EditorScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text("うまく出せませんでした", style = MaterialTheme.typography.titleMedium)
-                            if (r.line != null) {
-                                Text("${r.line}行目の近くを見てください")
+                            if (line != null) {
+                                Text("${line}行目の近くを見てください")
                             }
-                            Text(plainError(r.message, r.line != null), style = MaterialTheme.typography.bodyMedium)
+                            Text(plainError(r.message, line != null), style = MaterialTheme.typography.bodyMedium)
                             if (!errorLineText.isNullOrEmpty()) {
                                 Spacer(Modifier.height(4.dp))
                                 Text(
@@ -1700,12 +1805,38 @@ internal fun EditorScreen(
                                 Spacer(Modifier.height(4.dp))
                                 Text(r.logs.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
                             }
+                            if (offline) {
+                                TextButton(enabled = !running, onClick = { scope.launch { runCode() } }) { Text("もう一度試す") }
+                            } else {
+                                var sent by rememberSaveable { mutableStateOf(false) }
+                                TextButton(onClick = {
+                                    val where = r.line?.let { "${it}行目あたり。" }.orEmpty()
+                                    sendToAi(context, fixRequest(code, where + r.message))
+                                    sent = true
+                                }) { Text("AIに直してもらう") }
+                                if (sent) TextButton(onClick = { doPaste() }) { Text("AIの返事を貼る") }
+                            }
                         }
                     }
                 }
                 null -> {}
             }
             }
+            }
+            if (fields.isNotEmpty()) {
+                PersonalFields(
+                    fields = fields,
+                    onChange = { variable, literal -> code = withField(code, variable, literal) },
+                    onPlace = { place ->
+                        MyPlace.save(context, place)
+                        // 「東京の天気」 must not go on naming the city it left.
+                        fields.firstNotNullOfOrNull { it.place }?.let { name = name.replace(it.name, place.name) }
+                        code = withPlace(code, place)
+                    },
+                    onProblem = { key, bad -> problems = if (bad) problems + key else problems - key },
+                )
+                nameField()
+                unsavedNote()
             }
         }
     }
@@ -1714,11 +1845,12 @@ internal fun EditorScreen(
         AlertDialog(
             onDismissRequest = { pendingPaste = null },
             title = { Text("上書きしますか") },
-            text = { Text("今の内容（${code.length}文字）を、クリップボードの内容（${text.length}文字）で置き換えます。") },
+            text = { Text("今の内容を、コピーした内容で置き換えます。") },
             confirmButton = {
                 TextButton(onClick = {
                     code = text
-                    pasteNote = "貼り付けました（${text.length}文字）"
+                    pasteNote = "貼り付けました"
+                    scope.launch { runCode() }
                     pendingPaste = null
                 }) { Text("置き換える") }
             },
@@ -1754,26 +1886,13 @@ internal fun EditorScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("プレビュー（大）", style = MaterialTheme.typography.titleMedium)
+                        Text("全体", style = MaterialTheme.typography.titleMedium)
                         TextButton(onClick = { bigPreview = null }) { Text("閉じる") }
                     }
                     WidgetPreview(bp.tree, Modifier.fillMaxWidth().height(430.dp).padding(8.dp))
                 }
             }
         }
-    }
-}
-
-/** Engine text is often English. Show it only when it is already in Japanese. */
-internal fun plainError(message: String, hasLine: Boolean): String {
-    val japanese = message.any { ch ->
-        ch.code in 0x3040..0x30FF || ch.code in 0x4E00..0x9FFF
-    }
-    if (japanese) return message
-    return if (hasLine) {
-        "見本の書き方と見比べてください。"
-    } else {
-        "うまく読めませんでした。見本の中身に戻すか、もう一度「見てみる」を押してください。"
     }
 }
 

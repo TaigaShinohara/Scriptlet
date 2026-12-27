@@ -28,6 +28,9 @@ internal class LastGoodStore(private val dir: File) {
         if (text.substringBefore('\n') != header(scriptId, code)) null else text.substringAfter('\n')
     }.getOrNull()
 
+    /** When the kept display was made, for telling its age. */
+    fun savedAt(appWidgetId: Int): Long = file(appWidgetId).lastModified()
+
     fun remove(appWidgetId: Int) {
         file(appWidgetId).delete()
     }

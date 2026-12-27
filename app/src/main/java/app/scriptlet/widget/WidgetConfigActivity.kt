@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import app.scriptlet.engine.RunResult
+import app.scriptlet.engine.homeScreenError
 import app.scriptlet.engine.ScriptEngine
 import app.scriptlet.engine.WidgetNode
 import app.scriptlet.scriptSummary
@@ -170,7 +171,11 @@ class WidgetConfigActivity : ComponentActivity() {
         val preselectId = intent?.extras?.getString(EXTRA_SCRIPT_ID)
             ?.takeIf { id -> store.scripts.value.any { it.id == id } }
             ?: config.scriptIdFor(appWidgetId)
-        val existing = config.optionsFor(appWidgetId)
+        val existing = if (wasConfigured) {
+            config.optionsFor(appWidgetId)
+        } else {
+            store.scripts.value.firstOrNull { it.id == preselectId }?.let { firstLook(it.code) } ?: WidgetOptions()
+        }
         val isAnim = WidgetKinds.providerClassName(this, appWidgetId) ==
             AnimWidgetReceiver::class.java.name
 
@@ -217,7 +222,7 @@ class WidgetConfigActivity : ComponentActivity() {
                 LaunchedEffect(selectedId) {
                     val script = scripts.firstOrNull { it.id == selectedId }
                     previewTree = null
-                    previewNote = if (script == null) null else "プレビュー実行中…"
+                    previewNote = if (script == null) null else "読み込んでいます…"
                     if (script != null) {
                         try {
                             val r = engine.runWithin(40_000, script.id, script.code)
@@ -226,14 +231,14 @@ class WidgetConfigActivity : ComponentActivity() {
                                     previewTree = r.tree
                                     previewNote = null
                                 }
-                                is RunResult.Error -> previewNote = "エラー: ${r.message}"
+                                is RunResult.Error -> previewNote = homeScreenError(r.message)
                                 null -> previewNote =
-                                    "実行が40秒以内に終わりませんでした。通信や処理が詰まっている可能性があります。"
+                                    "時間内に読み込めませんでした。あとで、もう一度試してください。"
                             }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            previewNote = "エラー: ${e.message}"
+                            previewNote = homeScreenError(e.message ?: "")
                         }
                     }
                 }
@@ -273,7 +278,14 @@ class WidgetConfigActivity : ComponentActivity() {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 4.dp)
-                                    .selectable(selected, role = Role.RadioButton) { selectedId = script.id },
+                                    .selectable(selected, role = Role.RadioButton) {
+                                        selectedId = script.id
+                                        if (!wasConfigured) {
+                                            val look = firstLook(script.code)
+                                            bgIdx = bgOptions.indexOfFirst { it.second == look.bgHex }
+                                            cornerIdx = cornerOptions.indexOfFirst { it.second == look.cornerDp }
+                                        }
+                                    },
                                 shape = RoundedCornerShape(Tokens.CardRadius),
                                 border = if (selected) {
                                     BorderStroke(2.dp, MaterialTheme.colorScheme.primary)

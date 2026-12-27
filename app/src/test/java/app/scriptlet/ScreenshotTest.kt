@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import app.scriptlet.data.ScriptStore
+import app.scriptlet.engine.RunResult
 import app.scriptlet.engine.SampleScripts
 import app.scriptlet.engine.ScriptEngine
 import app.scriptlet.ui.FeedPreviews
@@ -121,6 +122,7 @@ class ScreenshotTest {
                     OnboardingScreen(
                         onPlace = { _, _, _ -> },
                         onSkip = {},
+                        initialPreviews = runBlocking { FeedPreviews.load(paparazzi.context) },
                     )
                 }
             }
@@ -139,7 +141,7 @@ class ScreenshotTest {
                         FeedScreen(
                             store = store,
                             listState = remember { LazyListState() },
-                            onOpenScript = {},
+                            onOpenSample = { _, _, _ -> },
                             initialPreviews = previews,
                         )
                     }
@@ -151,6 +153,7 @@ class ScreenshotTest {
     @Test
     fun editorScreen_weatherTemplateLoaded() {
         val store = seededStore()
+        val tree = runBlocking { FeedPreviews.load(paparazzi.context) }.getValue("showcase-weather")
         val weatherCode = SampleScripts.all[SampleScripts.keys.indexOf("showcase-weather")].second
         val weather = store.scripts.value.single { it.code == weatherCode }
         paparazzi.snapshot {
@@ -161,6 +164,8 @@ class ScreenshotTest {
                         engine = ScriptEngine(store),
                         draft = remember { EditorDraft(weather) },
                         onBack = {},
+                        livePreview = false,
+                        initialResult = RunResult.Success(tree, emptyList()),
                     )
                 }
             }

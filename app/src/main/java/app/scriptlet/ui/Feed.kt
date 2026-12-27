@@ -48,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,6 +58,7 @@ import app.scriptlet.data.DeletedScript
 import app.scriptlet.data.ScriptStore
 import app.scriptlet.engine.SampleScripts
 import app.scriptlet.engine.WidgetNode
+import app.scriptlet.engine.scriptFields
 import app.scriptlet.pinResultMessage
 import app.scriptlet.rememberWidgetPinner
 import app.scriptlet.splitLeadingEmoji
@@ -78,10 +80,9 @@ import android.content.Context
  * exactly as before. Nothing in the feed runs a script, so opening
  * and scrolling the feed costs no engine runs and no network.
  *
- * 「入れる」 adds the preset to your scripts and confirms with a
- * snackbar whose 開く action opens it in the editor (v0.28.0); the
- * card's button flips to 追加済み（開く）, which opens the copy. A
- * preset whose code is already in your list opens that copy instead.
+ * A preset with `@edit` values opens its form first (自分用にして置く,
+ * v0.32.0); the others go straight to the home screen. Looking at a
+ * preset never saves anything: only placing or 保存 does.
  *
  * Since v0.24.0 the feed is the app's home; since v0.25.0 my set opens
  * from the feed's floating 「📚 マイセット」 button (no bottom tab
@@ -95,7 +96,8 @@ import android.content.Context
 internal fun FeedScreen(
     store: ScriptStore,
     listState: androidx.compose.foundation.lazy.LazyListState,
-    onOpenScript: (String) -> Unit,
+    onOpenSample: (name: String, code: String, desc: String) -> Unit,
+    onAiMaker: () -> Unit = {},
     onOpenMySet: () -> Unit = {},
     onHelp: () -> Unit = {},
     pendingPlace: PlaceRequest? = null,
@@ -103,6 +105,7 @@ internal fun FeedScreen(
     undoDelete: DeletedScript? = null,
     onUndoHandled: () -> Unit = {},
     initialPreviews: Map<String, WidgetNode>? = null,
+    initialQuery: String? = null,
 ) {
     val scripts by store.scripts.collectAsState()
     val context = LocalContext.current
@@ -120,6 +123,9 @@ internal fun FeedScreen(
     }
     // Feed filter: "all", "bm" (bookmarks) or a genre tag (v0.26.0).
     var filter by rememberSaveable { mutableStateOf("all") }
+    // Null while the search field is closed.
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    androidx.activity.compose.BackHandler(enabled = query != null) { query = null }
     // Action feedback (v0.28.0): every tap answers. 「入れる」 confirms
     // here instead of silently changing state.
     val snackbarHostState = remember { SnackbarHostState() }
@@ -184,7 +190,10 @@ internal fun FeedScreen(
             TopAppBar(
                 title = { Text("見本") },
                 actions = {
-                    androidx.compose.material3.TextButton(onClick = onOpenMySet) {
+                    TextButton(onClick = { query = if (query == null) "" else null }) {
+                        Text(if (query == null) "さがす" else "閉じる", fontWeight = FontWeight.Bold)
+                    }
+                    TextButton(onClick = onOpenMySet) {
                         Text("わたしの", fontWeight = FontWeight.Bold)
                     }
                     ToolbarAction("？", "使い方", onHelp)
@@ -204,7 +213,18 @@ internal fun FeedScreen(
             verticalArrangement = Arrangement.spacedBy(Tokens.ItemSpacing),
         ) {
             item {
-                Column {
+                val typed = query
+                if (typed != null) {
+                    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+                    androidx.compose.material3.OutlinedTextField(
+                        value = typed,
+                        onValueChange = { query = it },
+                        label = { Text("ほしいもの（例: ゴミ、天気）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    )
+                    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                } else {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -218,7 +238,8 @@ internal fun FeedScreen(
                     }
                 }
             }
-            val visible = when (filter) {
+            val typed = query
+            val visible = if (typed != null) order.filter { SampleScripts.matches(it, typed) } else when (filter) {
                 "bm" -> order.filter { SampleScripts.keys[it] in bookmarks }
                 "all" -> order
                 else -> order.filter { SampleScripts.tags[SampleScripts.keys[it]]?.contains(filter) == true }
@@ -226,10 +247,10 @@ internal fun FeedScreen(
             if (visible.isEmpty()) {
                 item {
                     Text(
-                        if (filter == "bm") {
-                            "見本の「お気に入り」を押すと、ここに並びます。"
-                        } else {
-                            "このジャンルの見本はありません。"
+                        when {
+                            typed != null -> "ぴったりの見本はありません。"
+                            filter == "bm" -> "見本の「お気に入り」を押すと、ここに並びます。"
+                            else -> "このジャンルの見本はありません。"
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -240,7 +261,7 @@ internal fun FeedScreen(
                 val key = SampleScripts.keys[index]
                 val (name, code) = SampleScripts.all[index]
                 val desc = SampleScripts.descs.getOrElse(index) { "" }
-                val existing = scripts.firstOrNull { it.code == code }
+                val editable = remember(key) { scriptFields(code).isNotEmpty() }
               Box(
                 modifier = Modifier.animateItem(
                     fadeInSpec = null,
@@ -256,13 +277,22 @@ internal fun FeedScreen(
                     bookmarked = key in bookmarks,
                     tags = SampleScripts.tags[key] ?: emptyList(),
                     onToggleBookmark = { toggleBookmark(key) },
-                    onOpen = {
-                        val item = existing ?: store.create(name, code, desc)
-                        onOpenScript(item.id)
-                    },
+                    editable = editable,
+                    onOpen = { onOpenSample(name, code, desc) },
                     onPlace = { pinRequest = PlaceRequest(name, code, desc) },
                 )
               }
+            }
+            if (typed != null || filter == "all") {
+                item {
+                    Column(modifier = Modifier.fillMaxWidth().padding(vertical = Tokens.SmallSpacing)) {
+                        Text("ほしいものがないときは", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(Tokens.SmallSpacing))
+                        androidx.compose.material3.OutlinedButton(onClick = onAiMaker, modifier = Modifier.fillMaxWidth()) {
+                            Text("AIに作ってもらう")
+                        }
+                    }
+                }
             }
         }
     }
@@ -276,6 +306,7 @@ private fun FeedCard(
     previewTree: WidgetNode?,
     bookmarked: Boolean,
     tags: List<String> = emptyList(),
+    editable: Boolean = false,
     onToggleBookmark: () -> Unit,
     onOpen: () -> Unit,
     onPlace: () -> Unit,
@@ -302,7 +333,7 @@ private fun FeedCard(
             contentAlignment = Alignment.TopCenter,
         ) {
             if (previewTree != null) {
-                WidgetPreview(previewTree)
+                WidgetPreview(previewTree, Modifier.clip(RoundedCornerShape(16.dp)))
                 Box(
                     modifier = Modifier.align(Alignment.BottomEnd)
                         .clip(RoundedCornerShape(6.dp))
@@ -355,13 +386,19 @@ private fun FeedCard(
                 }
             }
             Spacer(Modifier.height(Tokens.ItemSpacing))
-            Button(onClick = onPlace, modifier = Modifier.fillMaxWidth()) {
-                Text("ホーム画面に置く", fontWeight = FontWeight.Bold)
+            Button(onClick = if (editable) onOpen else onPlace, modifier = Modifier.fillMaxWidth()) {
+                Text(if (editable) "自分用にして置く" else "ホーム画面に置く", fontWeight = FontWeight.Bold)
             }
             val secondary = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(colors = secondary, onClick = onOpen, modifier = Modifier.weight(1f)) {
-                    Text("中身を見る")
+                if (editable) {
+                    TextButton(colors = secondary, onClick = onPlace, modifier = Modifier.weight(1f)) {
+                        Text("このまま置く")
+                    }
+                } else {
+                    TextButton(colors = secondary, onClick = onOpen, modifier = Modifier.weight(1f)) {
+                        Text("中身を見る")
+                    }
                 }
                 Spacer(Modifier.size(8.dp))
                 TextButton(colors = secondary, onClick = onToggleBookmark, modifier = Modifier.weight(1f)) {

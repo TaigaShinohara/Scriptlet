@@ -1,14 +1,8 @@
 package app.scriptlet.ui
 
 import android.os.Build
-import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
@@ -21,12 +15,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -36,8 +34,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
@@ -47,17 +45,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.scriptlet.engine.SampleScripts
-
-// Brand colours come from the shared tokens (docs/ART_DIRECTION.md).
-private val BrandPink = Tokens.Pink
+import app.scriptlet.engine.scriptFields
 
 /**
  * What the last onboarding page offers. A build key means "place this
@@ -83,12 +80,12 @@ internal fun onboardingOffer(buildKey: String?): OnboardingOffer {
         )
     }
     val idx = SampleScripts.keys.indexOf(buildKey)
-    val name = if (idx >= 0) SampleScripts.all[idx].first else "見本"
+    val editable = idx >= 0 && scriptFields(SampleScripts.all[idx].second).isNotEmpty()
     return OnboardingOffer(
         sampleKey = buildKey,
-        headline = "おすすめの見本",
-        body = "「$name」はあとから編集できます。",
-        primary = "ホーム画面に置く",
+        headline = if (editable) "あなた用に変えましょう" else "ホーム画面に飾りましょう",
+        body = if (editable) "入力するだけです。" else "毎日ひらくたび、目に入ります。",
+        primary = if (editable) "自分用にする" else "ホーム画面に置く",
         secondary = "ほかの見本を見る",
     )
 }
@@ -96,28 +93,15 @@ internal fun onboardingOffer(buildKey: String?): OnboardingOffer {
 /** True when this saved flag means the person already finished or skipped. */
 internal fun isOnboardingComplete(savedVersion: Int): Boolean = savedVersion >= 3
 
-private data class Worry(
-    val label: String,
-    val mirror: String,
-    val buildKey: String?,
-)
+private data class Worry(val label: String, val buildKey: String?)
 
 private val worries = listOf(
-    Worry(
-        label = "天気や予定を、パッと見たい",
-        mirror = "天気や予定を、パッと見たい",
-        buildKey = "showcase-weather",
-    ),
-    Worry(
-        label = "好きな見た目に、飾りたい",
-        mirror = "好きな見た目に、飾りたい",
-        buildKey = "showcase-countdown",
-    ),
-    Worry(
-        label = "まだわからない",
-        mirror = "",
-        buildKey = null,
-    ),
+    Worry("今日の天気", "showcase-weather"),
+    Worry("ゴミの日", "trash-day"),
+    Worry("支払いや更新の期限", "deadline-radar"),
+    Worry("誕生日や記念日", "birthday"),
+    Worry("絵を飾りたい", "daily-art"),
+    Worry("まだわからない", null),
 )
 
 private enum class Step { Welcome, Wish, Offer }
@@ -141,20 +125,6 @@ private fun rememberHaptics(): (Int) -> Unit {
     }
 }
 
-@Composable
-private fun rememberReducedMotion(): Boolean {
-    val context = LocalContext.current
-    return remember {
-        runCatching {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            ) == 0f
-        }.getOrDefault(false)
-    }
-}
-
 /**
  * First launch is three short steps: what this is, what you want, and
  * putting that sample on the home screen. Writing is never required here.
@@ -166,16 +136,23 @@ fun OnboardingScreen(
     onPlace: (name: String, code: String, desc: String) -> Unit,
     onSkip: () -> Unit,
     startOnOfferFor: String? = null,
+    startOnWishes: Boolean = false,
+    initialPreviews: Map<String, WidgetNode>? = null,
 ) {
     val haptics = rememberHaptics()
-    val reducedMotion = rememberReducedMotion()
     var step by remember {
-        mutableStateOf(if (startOnOfferFor != null) Step.Offer else Step.Welcome)
+        mutableStateOf(if (startOnOfferFor != null) Step.Offer else if (startOnWishes) Step.Wish else Step.Welcome)
     }
     var worry by remember {
         mutableStateOf(
             startOnOfferFor?.let { key -> worries.firstOrNull { it.buildKey == key } },
         )
+    }
+
+    val context = LocalContext.current
+    var previews by remember { mutableStateOf(initialPreviews.orEmpty()) }
+    LaunchedEffect(context) {
+        if (initialPreviews == null) previews = FeedPreviews.load(context)
     }
 
     BackHandler(enabled = step != Step.Welcome) {
@@ -194,13 +171,13 @@ fun OnboardingScreen(
         }
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             when (step) {
-                Step.Welcome -> WelcomeStep(reducedMotion)
+                Step.Welcome -> WelcomeStep(previews)
                 Step.Wish -> WishStep { chosen ->
                     worry = chosen
                     haptics(2)
                     step = Step.Offer
                 }
-                Step.Offer -> OfferStep(worry)
+                Step.Offer -> OfferStep(worry, previews)
             }
         }
         Row(
@@ -264,24 +241,25 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun WelcomeStep(reducedMotion: Boolean) {
+private fun WelcomeStep(previews: Map<String, WidgetNode>) {
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(12.dp))
         Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-            HomeMock(reducedMotion)
+            HomeMock(previews)
         }
+        Spacer(Modifier.height(16.dp))
         Text(
-            "好きなカードをホーム画面に",
+            "必要なことを、ホーム画面に",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "見本を選ぶだけ。コードは不要です。",
+            "見本を選んで、自分用に変えるだけ。",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -294,21 +272,14 @@ private fun WelcomeStep(reducedMotion: Boolean) {
 private fun WishStep(onChoose: (Worry) -> Unit) {
     var selected by remember { mutableStateOf<Worry?>(null) }
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(24.dp))
         Text(
-            "どんなホーム画面にしたい？",
+            "ホーム画面で見たいのは？",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "近いものを1つ選んでください。",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(20.dp))
@@ -339,41 +310,28 @@ private fun WishStep(onChoose: (Worry) -> Unit) {
 }
 
 @Composable
-private fun OfferStep(worry: Worry?) {
+private fun OfferStep(worry: Worry?, previews: Map<String, WidgetNode>) {
     val offer = onboardingOffer(worry?.buildKey)
-    val context = LocalContext.current
-    val sampleKey = offer.sampleKey
-    var preview by remember(sampleKey) { mutableStateOf<WidgetNode?>(null) }
-    LaunchedEffect(sampleKey, context) {
-        if (sampleKey != null) preview = FeedPreviews.load(context)[sampleKey]
-    }
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(12.dp))
         Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-            val tree = preview
+            val tree = previews[offer.sampleKey]
             if (tree != null) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(Tokens.CardRadius),
                 ) {
-                    WidgetPreview(previewHero(tree), Modifier.fillMaxWidth().padding(Tokens.SmallSpacing))
+                    WidgetPreview(
+                        previewHero(tree),
+                        Modifier.fillMaxWidth().padding(Tokens.SmallSpacing).clip(RoundedCornerShape(16.dp)),
+                    )
                 }
             } else {
-                HomeMock(reducedMotion = true)
+                HomeMock(previews)
             }
-        }
-        if (!worry?.mirror.isNullOrEmpty()) {
-            Text(
-                "「${worry.mirror}」",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(6.dp))
         }
         Text(
             offer.headline,
@@ -392,62 +350,36 @@ private fun OfferStep(worry: Worry?) {
     }
 }
 
-@Composable
-private fun MiniWidgetCard(title: String, body: String, accent: Color, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = Tokens.SlateDark),
-    ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(accent))
-            Spacer(Modifier.height(6.dp))
-            Text(title, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-            Text(body, color = Tokens.MockTextSub, style = MaterialTheme.typography.labelSmall)
-        }
-    }
-}
+/** The keys on the first page's home screen: what opens is what the samples really look like. */
+private val welcomeKeys = listOf("showcase-weather", "trash-day", "birthday")
 
+/** A phone-shaped home screen holding the real samples, drawn smaller. */
 @Composable
-private fun PulseAlpha(reducedMotion: Boolean, content: @Composable (Float) -> Unit) {
-    if (reducedMotion) {
-        content(1f)
-        return
-    }
-    val transition = rememberInfiniteTransition(label = "pulse")
-    val a by transition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1150), RepeatMode.Reverse),
-        label = "pulseAlpha",
-    )
-    content(a)
-}
-
-/** A phone-shaped home screen with one empty slot, so the first page shows where the card goes. */
-@Composable
-private fun HomeMock(reducedMotion: Boolean) {
-    Box(
+private fun HomeMock(previews: Map<String, WidgetNode>) {
+    val density = LocalDensity.current
+    Column(
         modifier = Modifier
-            .width(230.dp)
-            .height(300.dp)
+            .width(270.dp)
+            .heightIn(max = 430.dp)
             .clip(RoundedCornerShape(28.dp))
             .background(Tokens.SlateFrame)
             .border(3.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(28.dp))
-            .padding(14.dp),
+            .padding(12.dp)
+            .clipToBounds(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            MiniWidgetCard("9:41", "おはようございます", BrandPink, Modifier.fillMaxWidth())
-            PulseAlpha(reducedMotion) { a ->
-                Box(
-                    modifier = Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(16.dp))
-                        .border(2.dp, Tokens.MockOrange.copy(alpha = a), RoundedCornerShape(16.dp)),
-                    contentAlignment = Alignment.Center,
+        for (key in welcomeKeys) {
+            val tree = previews[key] ?: continue
+            Box(
+                Modifier.fillMaxWidth().heightIn(max = 170.dp).clip(RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density.density * 0.72f, 1f),
                 ) {
-                    Text(
-                        "＋ ここに置ける",
-                        color = Tokens.MockOrange,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
+                    WidgetPreview(
+                        tree,
+                        Modifier.wrapContentHeight(Alignment.Top, unbounded = true).fillMaxWidth(),
                     )
                 }
             }

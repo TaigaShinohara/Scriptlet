@@ -2,6 +2,8 @@ package app.scriptlet
 
 import app.scriptlet.engine.SampleScripts
 import app.scriptlet.engine.WidgetNode
+import app.scriptlet.engine.scriptFields
+import app.scriptlet.engine.plainError
 import app.scriptlet.engine.editorOpensOnTheWriting
 import app.scriptlet.engine.sampleKeyForExactCode
 import app.scriptlet.ui.isOnboardingComplete
@@ -23,13 +25,34 @@ class BeginnerFlowTest {
     }
 
     @Test
-    fun weatherWishOffersThatSampleOnTheHomeScreen() {
-        val offer = onboardingOffer("showcase-weather")
-        assertEquals("showcase-weather", offer.sampleKey)
-        assertEquals("ホーム画面に置く", offer.primary)
-        assertEquals("ほかの見本を見る", offer.secondary)
-        val name = SampleScripts.all[SampleScripts.keys.indexOf("showcase-weather")].first
-        assertTrue(offer.body.contains(name))
+    fun aWishForSomethingPersonalStartsWithMakingItYours() {
+        for (key in listOf("showcase-weather", "trash-day", "deadline-radar", "birthday")) {
+            val offer = onboardingOffer(key)
+            assertEquals(key, offer.sampleKey)
+            assertEquals("自分用にする", offer.primary)
+            assertEquals("ほかの見本を見る", offer.secondary)
+        }
+        assertEquals("ホーム画面に置く", onboardingOffer("daily-art").primary)
+    }
+
+    @Test
+    fun thingsToFillInComeFirstInTheFeed() {
+        val own = SampleScripts.featuredKeys.count {
+            scriptFields(SampleScripts.all[SampleScripts.keys.indexOf(it)].second).isNotEmpty()
+        }
+        assertEquals(4, own)
+    }
+
+    @Test
+    fun searchFindsSamplesByEverydayWords() {
+        fun found(q: String) = SampleScripts.keys.filterIndexed { i, _ -> SampleScripts.matches(i, q) }
+        assertTrue("trash-day" in found("ごみ"))
+        assertTrue("trash-day" in found("ゴミ"))
+        assertTrue("showcase-weather" in found("てんき"))
+        assertTrue("payday" in found("給料"))
+        assertTrue("deadline-radar" in found("サブスク"))
+        assertTrue(found("ぴよぴよ存在しない").isEmpty())
+        assertEquals(SampleScripts.keys.size, found("").size)
     }
 
     @Test
@@ -44,7 +67,7 @@ class BeginnerFlowTest {
     fun unknownSampleKeyDoesNotInventAScript() {
         val offer = onboardingOffer("does-not-exist")
         assertEquals("does-not-exist", offer.sampleKey)
-        assertTrue(offer.body.contains("見本"))
+        assertEquals("ホーム画面に置く", offer.primary)
     }
 
     @Test
@@ -58,7 +81,7 @@ class BeginnerFlowTest {
 
     @Test
     fun pinFailureTellsYouTheManualWay() {
-        assertTrue(pinResultMessage(true).contains("確認"))
+        assertTrue(pinResultMessage(true).contains("追加"))
         val denied = pinResultMessage(false)
         assertTrue(denied.contains("長押し"))
         assertTrue(denied.contains("ウィジェット"))

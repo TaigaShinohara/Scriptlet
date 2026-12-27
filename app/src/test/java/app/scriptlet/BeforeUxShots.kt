@@ -16,6 +16,7 @@ import app.scriptlet.data.ScriptStore
 import app.scriptlet.engine.RunResult
 import app.scriptlet.engine.SampleScripts
 import app.scriptlet.engine.ScriptEngine
+import app.scriptlet.ui.AiMakerScreen
 import app.scriptlet.ui.FeedPreviews
 import app.scriptlet.ui.FeedScreen
 import app.scriptlet.ui.LocalCanvasDispatcher
@@ -58,7 +59,7 @@ class BeforeUxScale {
                         FeedScreen(
                             store = store,
                             listState = remember { androidx.compose.foundation.lazy.LazyListState() },
-                            onOpenScript = {},
+                            onOpenSample = { _, _, _ -> },
                             initialPreviews = previews,
                         )
                     }
@@ -80,6 +81,8 @@ class BeforeUxScale {
                         engine = ScriptEngine(store),
                         draft = remember { EditorDraft(weather) },
                         onBack = {},
+                        livePreview = false,
+                        initialResult = shown(paparazzi, "showcase-weather"),
                     )
                 }
             }
@@ -95,6 +98,7 @@ class BeforeUxScale {
                     OnboardingScreen(
                         onPlace = { _, _, _ -> },
                         onSkip = {},
+                        initialPreviews = previews(paparazzi),
                     )
                 }
             }
@@ -129,6 +133,8 @@ class BeforeUxNight {
                         engine = ScriptEngine(store),
                         draft = remember { EditorDraft(weather) },
                         onBack = {},
+                        livePreview = false,
+                        initialResult = shown(paparazzi, "showcase-weather"),
                     )
                 }
             }
@@ -144,6 +150,7 @@ class BeforeUxNight {
                     OnboardingScreen(
                         onPlace = { _, _, _ -> },
                         onSkip = {},
+                        initialPreviews = previews(paparazzi),
                     )
                 }
             }
@@ -203,6 +210,7 @@ class BeforeUxStates {
                         engine = ScriptEngine(store),
                         draft = remember { EditorDraft(weather) },
                         onBack = {},
+                        livePreview = false,
                         initialResult = RunResult.Error("Unexpected token", 4, emptyList()),
                     )
                 }
@@ -212,15 +220,90 @@ class BeforeUxStates {
 
     @Test
     fun onboarding_offer() {
-        runBlocking { FeedPreviews.load(paparazzi.context) }
         paparazzi.snapshot {
             ScriptletTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     OnboardingScreen(
                         onPlace = { _, _, _ -> },
                         onSkip = {},
-                        startOnOfferFor = "showcase-weather",
+                        startOnOfferFor = "trash-day",
+                        initialPreviews = previews(paparazzi),
                     )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun onboarding_wishes() {
+        paparazzi.snapshot {
+            ScriptletTheme {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    OnboardingScreen(
+                        onPlace = { _, _, _ -> },
+                        onSkip = {},
+                        startOnWishes = true,
+                        initialPreviews = previews(paparazzi),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun editor_trash() = editorFor("trash-day")
+
+    @Test
+    fun editor_deadline() = editorFor("deadline-radar")
+
+    @Test
+    fun editor_birthday() = editorFor("birthday")
+
+    private fun editorFor(key: String) {
+        val store = seededStore(storage, paparazzi)
+        val (name, code) = SampleScripts.all[SampleScripts.keys.indexOf(key)]
+        paparazzi.snapshot {
+            ScriptletTheme {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    EditorScreen(
+                        store = store,
+                        engine = ScriptEngine(store),
+                        draft = remember { EditorDraft(null, name, code, "") },
+                        onBack = {},
+                        livePreview = false,
+                        initialResult = shown(paparazzi, key),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun feed_search() {
+        val store = seededStore(storage, paparazzi)
+        paparazzi.snapshot {
+            ScriptletTheme {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(LocalCanvasDispatcher provides Dispatchers.Unconfined) {
+                        FeedScreen(
+                            store = store,
+                            listState = remember { androidx.compose.foundation.lazy.LazyListState() },
+                            onOpenSample = { _, _, _ -> },
+                            initialPreviews = previews(paparazzi),
+                            initialQuery = "給料",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun ai_maker() {
+        paparazzi.snapshot {
+            ScriptletTheme {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    AiMakerScreen(onBack = {}, onMade = { _, _ -> })
                 }
             }
         }
@@ -244,7 +327,7 @@ class BeforeUxStates {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxSize()) {
                         PinKindDialog(
-                            scriptName = "東京の天気",
+                            scriptName = "天気予報",
                             code = "const widget = new ListWidget();",
                             onDismiss = {},
                             onConfirm = {},
@@ -255,6 +338,11 @@ class BeforeUxStates {
         }
     }
 }
+
+private fun previews(paparazzi: Paparazzi) = runBlocking { FeedPreviews.load(paparazzi.context) }
+
+private fun shown(paparazzi: Paparazzi, key: String) =
+    RunResult.Success(previews(paparazzi).getValue(key), emptyList())
 
 private fun seededStore(storage: TemporaryFolder, paparazzi: Paparazzi): ScriptStore {
     val files = storage.newFolder()

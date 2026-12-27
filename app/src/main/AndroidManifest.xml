@@ -96,5 +96,15 @@
         <receiver
             android:name=".widget.PinWidgetReceiver"
             android:exported="false" />
+
+        <!-- Redraws the widgets when the date, the clock or the time zone changes. -->
+        <receiver
+            android:name=".widget.DayChangeReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

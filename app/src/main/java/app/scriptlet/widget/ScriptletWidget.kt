@@ -29,6 +29,7 @@ import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import app.scriptlet.data.ScriptItem
 import app.scriptlet.engine.RunResult
+import app.scriptlet.engine.homeScreenError
 import app.scriptlet.engine.ScriptEngine
 import app.scriptlet.engine.WIDGET_RUN_BUDGET_MS
 import app.scriptlet.engine.WIDGET_SCRIPT_BUDGET_MS
@@ -140,9 +141,19 @@ private class PreparedWidget(
     val result: RunResult?,
     val images: Map<String, android.graphics.Bitmap>,
     val options: WidgetOptions,
-    /** [result] is an earlier success shown because this run failed. */
-    val stale: Boolean = false,
+    /** When [result] is an earlier success shown because this run failed: the time it was made. */
+    val staleSince: Long? = null,
 )
+
+/** Tells that the display is the earlier one, and from when. */
+internal fun staleLabel(since: Long, now: Long): String {
+    val zone = java.time.ZoneId.systemDefault()
+    val then = java.time.Instant.ofEpochMilli(since).atZone(zone)
+    val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val time = "%d:%02d".format(then.hour, then.minute)
+    val day = if (then.toLocalDate() == today) "" else "${then.monthValue}/${then.dayOfMonth} "
+    return "⚠ $day${time}の内容"
+}
 
 private fun lastGoodStore(context: Context) =
     LastGoodStore(java.io.File(context.filesDir, "widget-last"))
@@ -246,13 +257,13 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
                             textScale = options.textScale,
                             availableWidth = LocalSize.current.width.value - options.paddingDp * 2,
                         )
-                        if (prepared.stale) {
+                        if (prepared.staleSince != null) {
                             Box(
                                 modifier = GlanceModifier.fillMaxSize().padding(4.dp),
                                 contentAlignment = Alignment.BottomEnd,
                             ) {
                                 Text(
-                                    "⚠ 更新失敗",
+                                    staleLabel(prepared.staleSince, System.currentTimeMillis()),
                                     style = fallbackStyle.copy(fontSize = 10.sp),
                                     modifier = GlanceModifier
                                         .background(androidx.glance.unit.ColorProvider(androidx.compose.ui.graphics.Color(0xFFFFFBF7)))
@@ -263,8 +274,7 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
                         }
                     }
                     script != null && result is RunResult.Error -> Text(
-                        text = "うまく出せませんでした。${result.message}" +
-                            (result.line?.let { "（${it}行目）" } ?: ""),
+                        text = homeScreenError(result.message),
                         style = fallbackStyle,
                         maxLines = 6,
                     )
@@ -318,21 +328,21 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
                         runBudgetMs = WIDGET_SCRIPT_BUDGET_MS,
                     )
                 } ?: RunResult.Error(
-                    "読み込みが制限時間を超えました。タップで再実行できます",
+                    "時間内に読み込めませんでした。タップすると、もう一度試します。",
                     null,
                     emptyList(),
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                RunResult.Error("実行に失敗: ${t.message}", null, emptyList())
+                RunResult.Error(t.message ?: "", null, emptyList())
             }
         } else {
             null
         }
 
         var shown = result
-        var stale = false
+        var staleSince: Long? = null
         if (appWidgetId != null && script != null) {
             val lastGood = lastGoodStore(context)
             if (result is RunResult.Success) {
@@ -343,7 +353,7 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
                 }
                 if (previous != null) {
                     shown = RunResult.Success(previous, emptyList())
-                    stale = true
+                    staleSince = lastGood.savedAt(appWidgetId)
                 }
             }
         }
@@ -361,7 +371,7 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
         }
 
         val options = appWidgetId?.let { config.optionsFor(it) } ?: WidgetOptions()
-        return PreparedWidget(script, mappedId, shown, images, options, stale)
+        return PreparedWidget(script, mappedId, shown, images, options, staleSince)
     }
 }
 
@@ -376,6 +386,7 @@ class ScriptletWidgetLarge : BaseScriptletWidget()
 
 abstract class BaseScriptletWidgetReceiver : GlanceAppWidgetReceiver() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        DayChangeReceiver.schedule(context)
         WidgetKinds.invalidate(appWidgetIds)
         super.onUpdate(context, appWidgetManager, appWidgetIds)
     }
@@ -418,7 +429,13 @@ class PinWidgetReceiver : android.content.BroadcastReceiver() {
         }
         val config = WidgetConfigStore(context)
         if (config.scriptIdFor(appWidgetId) == null) {
-            config.setScript(appWidgetId, scriptId)
+            val code = app.scriptlet.data.StoreProvider.get(context).scripts.value.firstOrNull { it.id == scriptId }?.code
+            val isAnim = WidgetKinds.providerClassName(context, appWidgetId) == AnimWidgetReceiver::class.java.name
+            config.setConfig(
+                appWidgetId,
+                scriptId,
+                if (code == null || isAnim) WidgetOptions() else firstLook(code),
+            )
         }
         val pending = goAsync()
         val appContext = context.applicationContext
