@@ -74,10 +74,17 @@ internal fun fixRequest(code: String, problem: String): String =
         "起きたこと: " + problem.trim() + "\n\n```javascript\n" + code.trim() + "\n```"
 
 /**
+ * True for the request this app wrote. Sending it leaves it on the clipboard, so
+ * it is what gets pasted when the AI's reply was not copied; its example is not a reply.
+ */
+internal fun isOwnRequest(text: String): Boolean = text.trimStart().startsWith(AI_RULES.lineSequence().first())
+
+/**
  * The script inside an AI's reply, or null when there is none. People copy the
  * whole reply, so the talk around the code has to go.
  */
 internal fun codeFromReply(reply: String): String? {
+    if (isOwnRequest(reply)) return null
     val blocks = Regex("""```[^\n]*\n(.*?)```""", RegexOption.DOT_MATCHES_ALL)
         .findAll(reply).map { it.groupValues[1].trim() }.toList()
     blocks.filter { "ListWidget" in it }.maxByOrNull { it.length }?.let { return it }
@@ -98,6 +105,8 @@ internal fun copyToClipboard(context: Context, text: String) {
         .setPrimaryClip(ClipData.newPlainText("Scriptlet", text))
 }
 
+internal const val NO_REPLY_MESSAGE = "AIの返事が見つかりません。返事をコピーしてから、もう一度押してください。"
+
 /** Hands [text] to an app the person picks. It is copied too, for AI apps that take no shared text. */
 internal fun sendToAi(context: Context, text: String) {
     copyToClipboard(context, text)
@@ -117,7 +126,7 @@ internal fun AiMakerScreen(onBack: () -> Unit, onMade: (name: String, code: Stri
     fun paste() {
         val code = readClipboard(context)?.let(::codeFromReply)
         if (code == null) {
-            note = "コピーした中に、ウィジェットが見つかりません。AIの返事をコピーしてから、もう一度押してください。"
+            note = NO_REPLY_MESSAGE
         } else {
             onMade(wish.trim().lineSequence().first().take(20).ifBlank { "AIで作ったもの" }, code)
         }

@@ -24,7 +24,7 @@ internal fun plainError(message: String, hasLine: Boolean): String {
         hasJapanese(line) -> line
         isConnectionTrouble(line) -> NO_CONNECTION_MESSAGE
         hasLine -> "見本の書き方と見比べてください。"
-        else -> "うまく読めませんでした。見本の中身に戻すか、もう一度「見てみる」を押してください。"
+        else -> "中身に間違いがあるようです。AIに直してもらえます。"
     }
 }
 

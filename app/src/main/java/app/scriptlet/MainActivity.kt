@@ -106,6 +106,8 @@ import app.scriptlet.ui.MyPlace
 import app.scriptlet.ui.PersonalFields
 import app.scriptlet.ui.codeFromReply
 import app.scriptlet.ui.fixRequest
+import app.scriptlet.ui.isOwnRequest
+import app.scriptlet.ui.NO_REPLY_MESSAGE
 import app.scriptlet.ui.readClipboard
 import app.scriptlet.ui.sendToAi
 import app.scriptlet.ui.PublicLinks
@@ -1512,6 +1514,10 @@ internal fun EditorScreen(
 
     fun doPaste() {
         val copied = readClipboard(context)
+        if (copied != null && isOwnRequest(copied)) {
+            pasteNote = NO_REPLY_MESSAGE
+            return
+        }
         // An AI's reply comes with talk around the code; plain code passes as it is.
         val text = copied?.let { codeFromReply(it) ?: it }
         if (!text.isNullOrEmpty()) {
@@ -1776,7 +1782,8 @@ internal fun EditorScreen(
                 }
                 is RunResult.Error -> {
                     val offline = isConnectionTrouble(r.message)
-                    val line = r.line.takeIf { !offline }
+                    // Line numbers only help someone who is looking at the code.
+                    val line = r.line.takeIf { !offline && showCode }
                     val errorLineText = line?.let { ln -> code.lines().getOrNull(ln - 1)?.trim() }
                     // M3 feedback pattern: an error region is errorContainer
                     // with onErrorContainer content (audit, 2026-11-19).

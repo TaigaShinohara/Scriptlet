@@ -11,6 +11,8 @@ import app.scriptlet.engine.scriptFields
 import app.scriptlet.engine.withField
 import app.scriptlet.engine.withPlace
 import app.scriptlet.ui.codeFromReply
+import app.scriptlet.ui.fixRequest
+import app.scriptlet.ui.isOwnRequest
 import app.scriptlet.ui.makeRequest
 import app.scriptlet.widget.firstLook
 import app.scriptlet.widget.nextDayStart
@@ -96,6 +98,15 @@ class ScriptFieldsTest {
         assertNull(codeFromReply("すみません、できません。"))
         assertTrue(makeRequest("習い事").contains("@edit"))
         assertTrue(makeRequest("習い事").trimEnd().endsWith("習い事"))
+    }
+
+    @Test
+    fun theRequestItselfIsNeverTakenForTheReply() {
+        for (request in listOf(makeRequest("習い事"), fixRequest(code("birthday"), "1行目あたり。"))) {
+            assertTrue(isOwnRequest(request))
+            assertNull(codeFromReply(request))
+        }
+        assertFalse(isOwnRequest(code("birthday")))
     }
 
     @Test

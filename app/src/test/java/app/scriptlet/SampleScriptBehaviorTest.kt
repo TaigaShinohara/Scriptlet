@@ -281,4 +281,22 @@ class SampleScriptBehaviorTest {
         }.single()
         assertTrue(text, "駅前のそば屋" in text && "undefined" !in text)
     }
+
+    /** A sample that swallows the failure would paint it over the content the app keeps. */
+    @Test
+    fun withoutAConnectionEverySampleLeavesTheEarlierContentAlone() {
+        val online = SampleScripts.keys.filter { "await fetch(" in code(it) }
+        assertTrue(online.toString(), online.size >= 11)
+        online.forEach { key ->
+            val said = node(
+                key,
+                """
+                let said = "FINISHED";
+                try { await run("2026-12-01T09:00:00+09:00"); } catch (e) { said = e.message; }
+                console.log(said);
+                """,
+            ).single()
+            assertTrue("$key: $said", Regex("[ぁ-ん]").containsMatchIn(said) && "offline" !in said)
+        }
+    }
 }
