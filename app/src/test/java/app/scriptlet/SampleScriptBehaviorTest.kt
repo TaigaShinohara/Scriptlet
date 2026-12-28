@@ -100,7 +100,7 @@ class SampleScriptBehaviorTest {
     fun weatherFromAnEarlierDayIsShiftedToToday() {
         val (text) = node("showcase-weather", savedForecast + """console.log(await run("2026-12-03T12:00:00+09:00"));""")
         assertTrue(text, text.contains("前回 12/1 09:00"))
-        assertTrue(text, text.contains("予報 12°-2°"))
+        assertTrue(text, text.contains("予報 ↑12° ↓2°"))
         assertTrue(text, text.contains("| 2°|"))
         assertFalse(text, text.contains("99°"))
         assertFalse(text, text.contains("体感"))
@@ -112,7 +112,7 @@ class SampleScriptBehaviorTest {
     fun weatherSavedEarlierTodayKeepsItsReadings() {
         val (text) = node("showcase-weather", savedForecast + """console.log(await run("2026-12-01T12:00:00+09:00"));""")
         assertTrue(text, text.contains("前回 09:00"))
-        assertTrue(text, text.contains("体感 98° ／ 10°-0°"))
+        assertTrue(text, text.contains("体感 98° ↑10° ↓0°"))
     }
 
     @Test

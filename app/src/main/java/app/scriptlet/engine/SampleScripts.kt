@@ -595,8 +595,8 @@ try {
   lab.font = Font.systemFont(14);
   lab.textColor = new Color(pal.sub);
   const feel = big.addText(
-    (forecastOnly ? "  予報 " : "  体感 " + Math.round(d.current.apparent_temperature) + "° ／ ") +
-    Math.round(d.daily.temperature_2m_max[0]) + "°-" + Math.round(d.daily.temperature_2m_min[0]) + "°"
+    (forecastOnly ? "  予報 " : "  体感 " + Math.round(d.current.apparent_temperature) + "° ") +
+    "↑" + Math.round(d.daily.temperature_2m_max[0]) + "° ↓" + Math.round(d.daily.temperature_2m_min[0]) + "°"
   );
   feel.font = Font.systemFont(11);
   feel.textColor = new Color(pal.sub);
