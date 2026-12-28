@@ -53,9 +53,10 @@ fun GlanceTree(
     images: Map<String, Bitmap> = emptyMap(),
     textScale: Float = 1f,
     availableWidth: Float = Float.MAX_VALUE,
+    gapScale: Float = 1f,
 ) {
     val canvases = CanvasRenderer.bitmapsFor(node)
-    RenderNode(node, parentHorizontal = false, isRoot = true, images = images, textScale = textScale, canvases = canvases, availableWidth = availableWidth)
+    RenderNode(node, parentHorizontal = false, isRoot = true, images = images, textScale = textScale, canvases = canvases, availableWidth = availableWidth, gapScale = gapScale)
 }
 
 /**
@@ -82,6 +83,7 @@ private fun RenderNode(
     textScale: Float = 1f,
     canvases: Map<WidgetNode, Bitmap>,
     availableWidth: Float,
+    gapScale: Float,
 ) {
     when (node.type) {
         "text" -> {
@@ -146,7 +148,7 @@ private fun RenderNode(
             // Flexible spacers (length < 0) are handled by the parent container,
             // which can give them weight; here only fixed lengths occur.
             if (parentHorizontal) Spacer(GlanceModifier.width(node.length.coerceAtLeast(0).dp))
-            else Spacer(GlanceModifier.height(node.length.coerceAtLeast(0).dp))
+            else Spacer(GlanceModifier.height((node.length.coerceAtLeast(0) * gapScale).dp))
         }
         "divider" -> {
             val cp = colorProvider(node.color) ?: ColorProvider(Color(Tokens.TRACK_GRAY_ARGB))
@@ -196,7 +198,7 @@ private fun RenderNode(
             )
             if (node.type == "layer") {
                 Box(modifier = m) {
-                    LayerChildren(node.children, images, textScale, canvases, inner)
+                    LayerChildren(node.children, images, textScale, canvases, inner, gapScale)
                 }
                 return
             }
@@ -206,23 +208,23 @@ private fun RenderNode(
                     if (horizontal) {
                         Row(
                             verticalAlignment = node.rowAlignment(),
-                        ) { ChildrenH(node.spacedChildren(), node.rowAlignment(), images, textScale, canvases, inner) }
+                        ) { ChildrenH(node.spacedChildren(), node.rowAlignment(), images, textScale, canvases, inner, gapScale) }
                     } else {
                         Column(
                             horizontalAlignment = node.columnAlignment(),
-                        ) { ChildrenV(node.spacedChildren(), node.columnAlignment(), images, textScale, canvases, inner) }
+                        ) { ChildrenV(node.spacedChildren(), node.columnAlignment(), images, textScale, canvases, inner, gapScale) }
                     }
                 }
             } else if (horizontal) {
                 Row(
                     modifier = m,
                     verticalAlignment = node.rowAlignment(),
-                ) { ChildrenH(node.spacedChildren(), node.rowAlignment(), images, textScale, canvases, inner) }
+                ) { ChildrenH(node.spacedChildren(), node.rowAlignment(), images, textScale, canvases, inner, gapScale) }
             } else {
                 Column(
                     modifier = m,
                     horizontalAlignment = node.columnAlignment(),
-                ) { ChildrenV(node.spacedChildren(), node.columnAlignment(), images, textScale, canvases, inner) }
+                ) { ChildrenV(node.spacedChildren(), node.columnAlignment(), images, textScale, canvases, inner, gapScale) }
             }
         }
     }
@@ -285,13 +287,14 @@ private fun LayerChildren(
     textScale: Float,
     canvases: Map<WidgetNode, Bitmap>,
     availableWidth: Float,
+    gapScale: Float,
 ) {
     for (group in glanceChildGroups(children)) {
         val child = group.singleOrNull()
         if (child != null) {
-            RenderNode(child, parentHorizontal = false, images = images, textScale = textScale, canvases = canvases, availableWidth = availableWidth)
+            RenderNode(child, parentHorizontal = false, images = images, textScale = textScale, canvases = canvases, availableWidth = availableWidth, gapScale = gapScale)
         } else {
-            Box { LayerChildren(group, images, textScale, canvases, availableWidth) }
+            Box { LayerChildren(group, images, textScale, canvases, availableWidth, gapScale) }
         }
     }
 }
@@ -304,16 +307,17 @@ private fun RowScope.ChildrenH(
     textScale: Float,
     canvases: Map<WidgetNode, Bitmap>,
     availableWidth: Float,
+    gapScale: Float,
 ) {
     for (group in glanceChildGroups(children)) {
         val child = group.singleOrNull()
         when {
             child?.isFlexibleSpacer() == true -> Spacer(GlanceModifier.defaultWeight())
-            child != null -> RenderNode(child, parentHorizontal = true, images = images, textScale = textScale, canvases = canvases, availableWidth = availableWidth)
+            child != null -> RenderNode(child, parentHorizontal = true, images = images, textScale = textScale, canvases = canvases, availableWidth = availableWidth, gapScale = gapScale)
             else -> {
                 val modifier = if (group.any { it.isFlexibleSpacer() }) GlanceModifier.defaultWeight() else GlanceModifier
                 Row(modifier = modifier, verticalAlignment = alignment) {
-                    ChildrenH(group, alignment, images, textScale, canvases, availableWidth)
+                    ChildrenH(group, alignment, images, textScale, canvases, availableWidth, gapScale)
                 }
             }
         }
@@ -328,16 +332,17 @@ private fun ColumnScope.ChildrenV(
     textScale: Float,
     canvases: Map<WidgetNode, Bitmap>,
     availableWidth: Float,
+    gapScale: Float,
 ) {
     for (group in glanceChildGroups(children)) {
         val child = group.singleOrNull()
         when {
             child?.isFlexibleSpacer() == true -> Spacer(GlanceModifier.defaultWeight())
-            child != null -> RenderNode(child, parentHorizontal = false, images = images, textScale = textScale, canvases = canvases, availableWidth = availableWidth)
+            child != null -> RenderNode(child, parentHorizontal = false, images = images, textScale = textScale, canvases = canvases, availableWidth = availableWidth, gapScale = gapScale)
             else -> {
                 val modifier = if (group.any { it.isFlexibleSpacer() }) GlanceModifier.defaultWeight() else GlanceModifier
                 Column(modifier = modifier, horizontalAlignment = alignment) {
-                    ChildrenV(group, alignment, images, textScale, canvases, availableWidth)
+                    ChildrenV(group, alignment, images, textScale, canvases, availableWidth, gapScale)
                 }
             }
         }

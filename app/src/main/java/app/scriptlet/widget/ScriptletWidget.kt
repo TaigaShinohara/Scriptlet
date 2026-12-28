@@ -251,11 +251,21 @@ abstract class BaseScriptletWidget : GlanceAppWidget() {
             Box(modifier = tapAction) {
                 when {
                     script != null && result is RunResult.Success -> {
+                        val width = LocalSize.current.width.value - options.paddingDp * 2
+                        val fit = contentFit(
+                            result.tree,
+                            width = width,
+                            height = LocalSize.current.height.value - options.paddingDp * 2,
+                            textScale = options.textScale,
+                            images = imageSizes(context, prepared.images),
+                            measureText = deviceTextMeasurer(context),
+                        )
                         GlanceTree(
                             result.tree,
                             prepared.images,
-                            textScale = options.textScale,
-                            availableWidth = LocalSize.current.width.value - options.paddingDp * 2,
+                            textScale = options.textScale * fit.text,
+                            availableWidth = width,
+                            gapScale = fit.gap,
                         )
                         if (prepared.staleSince != null) {
                             Box(
